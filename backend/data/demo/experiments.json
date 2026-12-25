@@ -1,0 +1,179 @@
+{
+  "meta": {
+    "source": "demo",
+    "description": "ILLUSTRATIVE DEMONSTRATION VALUES - not experimental results. Hand-authored to show how the dashboard presents results. Replaced automatically when scripts/evaluate.py writes data/results/experiments.json."
+  },
+  "data": [
+    {
+      "id": "E1",
+      "name": "Baseline",
+      "status": "illustrative",
+      "model": "YOLOv8n",
+      "preprocessing": [],
+      "inference": "Full image",
+      "input_size": 640,
+      "epochs": 100,
+      "batch": 16,
+      "train_countries": [
+        "Czech Republic",
+        "India",
+        "Japan"
+      ],
+      "eval_split": "Per-country validation split (20%)",
+      "metrics": {
+        "precision": 0.61,
+        "recall": 0.47,
+        "map50": 0.5,
+        "map50_95": 0.22,
+        "small_recall": 0.25,
+        "inference_ms": 9.8
+      },
+      "summary": "The reference model. It finds most large potholes and cracks but misses three out of four small defects.",
+      "notes": "Standard Ultralytics training settings; no extra preprocessing."
+    },
+    {
+      "id": "E2",
+      "name": "Contrast enhancement",
+      "status": "illustrative",
+      "model": "YOLOv8n",
+      "preprocessing": [
+        "clahe"
+      ],
+      "inference": "Full image",
+      "input_size": 640,
+      "epochs": 100,
+      "batch": 16,
+      "train_countries": [
+        "Czech Republic",
+        "India",
+        "Japan"
+      ],
+      "eval_split": "Per-country validation split (20%)",
+      "metrics": {
+        "precision": 0.6,
+        "recall": 0.5,
+        "map50": 0.52,
+        "map50_95": 0.23,
+        "small_recall": 0.29,
+        "inference_ms": 10.6
+      },
+      "summary": "Making cracks stand out from the asphalt helps a little, especially on dull or shadowed images.",
+      "notes": "CLAHE applied at both training and inference time."
+    },
+    {
+      "id": "E3",
+      "name": "Higher input resolution",
+      "status": "illustrative",
+      "model": "YOLOv8n",
+      "preprocessing": [],
+      "inference": "Full image",
+      "input_size": 1024,
+      "epochs": 100,
+      "batch": 16,
+      "train_countries": [
+        "Czech Republic",
+        "India",
+        "Japan"
+      ],
+      "eval_split": "Per-country validation split (20%)",
+      "metrics": {
+        "precision": 0.62,
+        "recall": 0.53,
+        "map50": 0.54,
+        "map50_95": 0.25,
+        "small_recall": 0.34,
+        "inference_ms": 21.3
+      },
+      "summary": "Feeding the network a larger image preserves small cracks, but inference takes about twice as long.",
+      "notes": "imgsz=1024 for training and evaluation."
+    },
+    {
+      "id": "E4",
+      "name": "Tiled (sliced) inference",
+      "status": "illustrative",
+      "model": "YOLOv8n",
+      "preprocessing": [],
+      "inference": "Sliced 640 px tiles, 20% overlap",
+      "input_size": 640,
+      "epochs": 100,
+      "batch": 16,
+      "train_countries": [
+        "Czech Republic",
+        "India",
+        "Japan"
+      ],
+      "eval_split": "Per-country validation split (20%)",
+      "metrics": {
+        "precision": 0.58,
+        "recall": 0.55,
+        "map50": 0.53,
+        "map50_95": 0.24,
+        "small_recall": 0.4,
+        "inference_ms": 38.5
+      },
+      "summary": "Looking at the image in overlapping pieces finds many more small defects, at the cost of a few more false alarms and slower inference.",
+      "notes": "Same weights as E1; tiles merged with class-wise NMS."
+    },
+    {
+      "id": "E5",
+      "name": "Scale-aware pipeline",
+      "status": "illustrative",
+      "model": "YOLOv8n",
+      "preprocessing": [
+        "clahe"
+      ],
+      "inference": "Sliced 640 px tiles, 20% overlap",
+      "input_size": 640,
+      "epochs": 100,
+      "batch": 16,
+      "train_countries": [
+        "Czech Republic",
+        "India",
+        "Japan"
+      ],
+      "eval_split": "Per-country validation split (20%)",
+      "metrics": {
+        "precision": 0.59,
+        "recall": 0.56,
+        "map50": 0.55,
+        "map50_95": 0.25,
+        "small_recall": 0.43,
+        "inference_ms": 40.1
+      },
+      "summary": "Combining contrast enhancement with tiled inference gives the best small-defect recall in this set of runs.",
+      "notes": "E2 preprocessing + E4 inference. This is the 'improved' model shown across the platform."
+    },
+    {
+      "id": "E6",
+      "name": "Multi-country training",
+      "status": "planned",
+      "model": "YOLOv8s",
+      "preprocessing": [
+        "clahe"
+      ],
+      "inference": "Sliced 640 px tiles, 20% overlap",
+      "input_size": 640,
+      "epochs": 100,
+      "batch": 16,
+      "train_countries": [
+        "India",
+        "Japan",
+        "China",
+        "Czech Republic",
+        "Norway",
+        "United States"
+      ],
+      "eval_split": "Per-country validation split (20%)",
+      "metrics": {
+        "precision": null,
+        "recall": null,
+        "map50": null,
+        "map50_95": null,
+        "small_recall": null,
+        "inference_ms": null
+      },
+      "summary": "Planned: train on all six countries to measure how much of the generalisation gap is closed by data diversity.",
+      "notes": "Not yet run."
+    }
+  ]
+}

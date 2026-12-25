@@ -1,0 +1,4 @@
+# Optional: needed only for real model inference, training and evaluation.
+# Install a CUDA build of torch first if you have an NVIDIA GPU: https://pytorch.org/get-started/locally/
+torch>=2.2
+ultralytics>=8.2

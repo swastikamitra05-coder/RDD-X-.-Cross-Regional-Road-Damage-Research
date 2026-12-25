@@ -1,0 +1,55 @@
+# --- Python -------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
+
+# --- Node ---------------------------------------------------------------
+node_modules/
+frontend/dist/
+.vite/
+
+# --- Model weights and training runs (large; share via Releases/Drive) --
+*.pt
+*.pth
+*.onnx
+*.engine
+*.safetensors
+runs/
+wandb/
+
+# --- Datasets and downloaded archives (keep RDD2022 outside the repo) ---
+datasets/
+RDD2022/
+*.zip
+*.tar
+*.tar.gz
+*.7z
+*.rar
+
+# --- Pipeline exports ---------------------------------------------------
+# Copies of dataset images. The JSON in backend/data/results/ is deliberately
+# NOT ignored: review real results, then commit them on purpose.
+backend/samples/failures/
+
+# --- Environment / secrets (the .example templates ARE committed) -------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Logs, OS, editor ---------------------------------------------------
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+.claude/settings.local.json

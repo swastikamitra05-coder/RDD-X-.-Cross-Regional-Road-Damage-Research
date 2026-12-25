@@ -1,0 +1,132 @@
+{
+  "meta": {
+    "source": "demo",
+    "description": "ILLUSTRATIVE DEMONSTRATION VALUES - not experimental results. Hand-authored to show how the dashboard presents results. Replaced automatically when scripts/evaluate.py writes data/results/size_analysis.json."
+  },
+  "data": {
+    "thresholds": {
+      "mode": "absolute",
+      "small": "area < 32x32 px",
+      "medium": "32x32 <= area < 96x96 px",
+      "large": "area >= 96x96 px"
+    },
+    "models": {
+      "baseline": {
+        "name": "Baseline YOLO",
+        "by_size": {
+          "small": {
+            "gt": 1200,
+            "detected": 300,
+            "missed": 900,
+            "recall": 0.25,
+            "ap50": 0.18
+          },
+          "medium": {
+            "gt": 2600,
+            "detected": 1560,
+            "missed": 1040,
+            "recall": 0.6,
+            "ap50": 0.52
+          },
+          "large": {
+            "gt": 1800,
+            "detected": 1386,
+            "missed": 414,
+            "recall": 0.77,
+            "ap50": 0.71
+          }
+        }
+      },
+      "improved": {
+        "name": "Scale-aware YOLO",
+        "by_size": {
+          "small": {
+            "gt": 1200,
+            "detected": 516,
+            "missed": 684,
+            "recall": 0.43,
+            "ap50": 0.31
+          },
+          "medium": {
+            "gt": 2600,
+            "detected": 1690,
+            "missed": 910,
+            "recall": 0.65,
+            "ap50": 0.55
+          },
+          "large": {
+            "gt": 1800,
+            "detected": 1404,
+            "missed": 396,
+            "recall": 0.78,
+            "ap50": 0.72
+          }
+        }
+      }
+    },
+    "class_size_recall": {
+      "baseline": {
+        "D00": {
+          "small": 0.22,
+          "medium": 0.58,
+          "large": 0.74
+        },
+        "D10": {
+          "small": 0.25,
+          "medium": 0.61,
+          "large": 0.77
+        },
+        "D20": {
+          "small": 0.31,
+          "medium": 0.64,
+          "large": 0.8
+        },
+        "D40": {
+          "small": 0.24,
+          "medium": 0.55,
+          "large": 0.79
+        }
+      },
+      "improved": {
+        "D00": {
+          "small": 0.41,
+          "medium": 0.64,
+          "large": 0.76
+        },
+        "D10": {
+          "small": 0.44,
+          "medium": 0.66,
+          "large": 0.78
+        },
+        "D20": {
+          "small": 0.45,
+          "medium": 0.67,
+          "large": 0.8
+        },
+        "D40": {
+          "small": 0.39,
+          "medium": 0.6,
+          "large": 0.8
+        }
+      }
+    },
+    "country_small_recall": {
+      "baseline": {
+        "Japan": 0.34,
+        "India": 0.27,
+        "Czech Republic": 0.3,
+        "Norway": 0.14,
+        "United States": 0.19,
+        "China": 0.16
+      },
+      "improved": {
+        "Japan": 0.49,
+        "India": 0.41,
+        "Czech Republic": 0.45,
+        "Norway": 0.26,
+        "United States": 0.31,
+        "China": 0.28
+      }
+    }
+  }
+}

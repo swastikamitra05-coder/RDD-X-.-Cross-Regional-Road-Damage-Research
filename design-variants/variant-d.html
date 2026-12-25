@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RDD-X · Soft Precision</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700&family=Figtree:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>document.documentElement.classList.add('js')</script>
+<style>
+:root{
+  --canvas:#F5F3EE; --surface:#FFFFFF; --surface-2:#FAF8F4;
+  --ink:#14213D; --ink-2:#3A4660; --muted:#6B7385;
+  --navy:#1B2C52; --navy-tint:#E8EDF5; --navy-tint-2:#D9E1EE;
+  --amber:#D98E3A; --amber-soft:#F2C38A; --amber-tint:#F8ECDC;
+  --base:#257de0; --scale:#f47230;
+  --r-lg:28px; --r-md:20px; --r-sm:12px;
+  --shadow-1:0 1px 1px rgba(20,33,61,.04),0 2px 4px rgba(20,33,61,.04),0 8px 24px -8px rgba(20,33,61,.10);
+  --shadow-2:0 1px 1px rgba(20,33,61,.05),0 4px 8px rgba(20,33,61,.05),0 24px 48px -16px rgba(20,33,61,.20);
+  --spring:cubic-bezier(.34,1.4,.64,1); --ease:cubic-bezier(.22,1,.36,1);
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --text:"Figtree",ui-sans-serif,system-ui,sans-serif;
+  --mono:"DM Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{background:var(--canvas);color:var(--ink);font:400 16px/1.6 var(--text);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px;border-radius:8px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 32px}
+.mono{font-family:var(--mono);font-feature-settings:"zero" 0}
+.eyebrow{font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1,h2,h3{font-family:var(--display);font-weight:600;letter-spacing:-.025em;line-height:1.05}
+
+/* ---------- nav ---------- */
+.nav{position:sticky;top:12px;z-index:20;margin:12px auto 0;max-width:1240px;padding:0 20px}
+.nav-in{display:flex;align-items:center;gap:16px;padding:8px 8px 8px 18px;border-radius:999px;
+  background:rgba(255,255,255,.72);backdrop-filter:saturate(1.6) blur(18px);-webkit-backdrop-filter:saturate(1.6) blur(18px);box-shadow:var(--shadow-1)}
+.brand{display:flex;align-items:center;gap:10px;font:700 18px/1 var(--display);letter-spacing:-.02em;flex:none}
+.brand i{width:22px;height:22px;border-radius:7px;background:var(--navy);position:relative;display:block}
+.brand i::after{content:"";position:absolute;right:4px;bottom:4px;width:7px;height:7px;border-radius:3px;background:var(--amber-soft)}
+.links{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0;mask-image:linear-gradient(90deg,#000 92%,transparent)}
+.links::-webkit-scrollbar{display:none}
+.links a{white-space:nowrap;font-size:14px;font-weight:500;color:var(--ink-2);padding:8px 12px;border-radius:999px;transition:background .25s var(--ease),color .25s}
+.links a:hover{background:var(--navy-tint);color:var(--ink)}
+.links a[aria-current]{background:var(--navy);color:#fff}
+.status{flex:none;display:inline-flex;align-items:center;gap:8px;font:500 12px/1 var(--mono);color:#8A5A1E;background:var(--amber-tint);padding:9px 12px;border-radius:999px}
+.status b{width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 3px rgba(217,142,58,.18)}
+
+/* ---------- hero ---------- */
+.hero{padding:72px 0 40px}
+.hero-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:56px;align-items:center}
+.hero h1{font-size:clamp(38px,5.2vw,68px);margin:18px 0 22px}
+.hero h1 em{font-style:normal;color:var(--amber)}
+.lead{font-size:18px;line-height:1.65;color:var(--ink-2);max-width:34em}
+.ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:14px 22px;border-radius:999px;font-weight:600;font-size:15px;transition:transform .45s var(--spring),box-shadow .3s var(--ease),background .25s}
+.btn-primary{background:var(--navy);color:#fff;box-shadow:0 1px 0 rgba(255,255,255,.15) inset,0 8px 20px -8px rgba(27,44,82,.6)}
+.btn-ghost{background:var(--surface);box-shadow:var(--shadow-1)}
+.btn:hover{transform:translateY(-2px)}
+.btn:active{transform:translateY(0) scale(.98)}
+.btn svg{transition:transform .45s var(--spring)}
+.btn:hover svg{transform:translateX(3px)}
+
+.compare{position:relative;border-radius:var(--r-lg);background:var(--surface);padding:10px;box-shadow:var(--shadow-2);transform-style:preserve-3d}
+.stage{position:relative;aspect-ratio:960/600;border-radius:20px;overflow:hidden;background:var(--navy-tint);touch-action:pan-y;user-select:none}
+.stage img,.stage .layer{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.layer{clip-path:inset(0 0 0 var(--pos,50%))}
+.layer svg{position:absolute;inset:0;width:100%;height:100%}
+.handle{position:absolute;top:0;bottom:0;left:var(--pos,50%);width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 12px rgba(0,0,0,.3);pointer-events:none}
+.handle::after{content:"";position:absolute;top:50%;left:50%;width:40px;height:40px;transform:translate(-50%,-50%);border-radius:50%;
+  background:rgba(255,255,255,.78) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%2314213D' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M7 5 3 10l4 5M13 5l4 5-4 5'/%3E%3C/svg%3E") center no-repeat;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:var(--shadow-2)}
+.stage input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0}
+.tag{position:absolute;top:14px;font:500 11px/1 var(--mono);letter-spacing:.04em;padding:7px 10px;border-radius:999px;color:#fff;background:rgba(20,33,61,.45);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);pointer-events:none}
+.tag.l{left:14px}.tag.r{right:14px}
+.caption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;padding:14px 8px 6px;font-size:13px;color:var(--muted)}
+.caption strong{color:var(--ink);font-weight:600}
+.keys{display:flex;flex-wrap:wrap;gap:6px 14px}
+.keys span{display:inline-flex;align-items:center;gap:6px;font:500 12px/1 var(--mono)}
+.keys i{width:10px;height:10px;border-radius:3px}
+
+/* ---------- facts ---------- */
+.facts{margin-top:56px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px;border-radius:var(--r-lg);background:var(--navy-tint)}
+.fact{background:var(--surface-2);border-radius:22px;padding:22px 24px}
+.fact .n{font:500 clamp(26px,3vw,36px)/1 var(--mono);letter-spacing:-.04em;color:var(--navy)}
+.fact p{margin-top:10px;font-size:14px;color:var(--ink-2)}
+.fact small{display:block;margin-top:4px;color:var(--muted);font-size:12.5px;line-height:1.45}
+.src{margin-top:10px;font-size:12px;color:var(--muted);padding-left:12px}
+
+/* ---------- sections ---------- */
+section.block{padding:88px 0 0}
+.head{display:flex;justify-content:space-between;align-items:end;gap:24px;margin-bottom:32px;flex-wrap:wrap}
+.head h2{font-size:clamp(30px,3.6vw,46px);max-width:15em;margin-top:12px}
+.head p{max-width:30em;color:var(--ink-2)}
+
+.rqs{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.rq{position:relative;background:var(--surface);border-radius:var(--r-md);padding:28px;box-shadow:var(--shadow-1);transition:transform .5s var(--spring),box-shadow .4s var(--ease)}
+.rq:hover{transform:translateY(-4px);box-shadow:var(--shadow-2)}
+.rq .num{display:inline-flex;align-items:center;justify-content:center;font:500 13px/1 var(--mono);color:var(--navy);background:var(--navy-tint);border-radius:10px;padding:8px 10px}
+.rq h3{font-size:22px;line-height:1.2;margin:22px 0 12px;letter-spacing:-.015em}
+.rq p{font-size:14.5px;color:var(--muted)}
+.rq:nth-child(2) .num{background:var(--amber-tint);color:#8A5A1E}
+
+/* tools bento */
+.bento{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:minmax(190px,auto);gap:16px}
+.tool{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:20px;padding:26px;border-radius:var(--r-md);background:var(--surface);box-shadow:var(--shadow-1);transition:transform .5s var(--spring),box-shadow .4s var(--ease);transform-style:preserve-3d;overflow:hidden}
+.tool:hover{box-shadow:var(--shadow-2)}
+.tool h3{font-size:21px;letter-spacing:-.015em;line-height:1.15}
+.tool p{font-size:14.5px;color:var(--muted);margin-top:8px;max-width:30em}
+.tool .go{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--navy)}
+.tool .go::after{content:"→";transition:transform .45s var(--spring)}
+.tool:hover .go::after{transform:translateX(4px)}
+.tool .idx{font:500 12px/1 var(--mono);color:var(--muted)}
+.t-lab{grid-column:span 2;background:var(--navy);color:#fff}
+.t-lab p,.t-lab .idx{color:rgba(255,255,255,.66)}.t-lab .go{color:var(--amber-soft)}
+.t-fail{grid-column:span 2;grid-row:span 2;background:linear-gradient(180deg,var(--amber-tint),#FBF4EA)}
+.t-fail .badge{align-self:flex-start;font:500 11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#8A5A1E;background:rgba(255,255,255,.7);padding:7px 10px;border-radius:999px}
+.t-fail h3{font-size:clamp(26px,2.6vw,34px)}
+.fails{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fail{background:rgba(255,255,255,.75);border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.4;color:var(--ink-2)}
+.fail b{display:block;font:500 11px/1 var(--mono);letter-spacing:.04em;margin-bottom:6px}
+.fail.fp b{color:#B4561F}.fail.fn b{color:var(--navy)}
+.t-cc{grid-column:span 2}
+.flags{display:flex;flex-wrap:wrap;gap:6px}
+.flags span{font:500 12px/1 var(--mono);padding:7px 10px;border-radius:999px;background:var(--navy-tint);color:var(--navy)}
+.flags span.u{background:var(--surface-2);color:var(--muted);box-shadow:inset 0 0 0 1px var(--navy-tint-2)}
+.duel{display:flex;gap:6px;align-items:center;font:500 12px/1 var(--mono)}
+.duel i{flex:1;height:8px;border-radius:99px}
+
+/* chart */
+.chart-card{display:grid;grid-template-columns:.8fr 1.2fr;gap:40px;padding:36px;border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--shadow-2)}
+.demo{display:inline-flex;align-items:center;gap:8px;font:500 12px/1 var(--mono);color:#8A5A1E;background:var(--amber-tint);padding:8px 12px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(217,142,58,.35)}
+.demo::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--amber)}
+.chart-card h3{font-size:30px;margin:18px 0 12px}
+.chart-card .note{font-size:14.5px;color:var(--muted)}
+.seg{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:var(--navy-tint);margin-top:26px}
+.seg button{position:relative;z-index:1;padding:9px 20px;font-size:14px;font-weight:600;color:var(--ink-2);border-radius:999px;transition:color .3s}
+.seg button[aria-pressed=true]{color:var(--ink)}
+.seg .pill{position:absolute;top:4px;bottom:4px;left:4px;border-radius:999px;background:var(--surface);box-shadow:0 1px 2px rgba(20,33,61,.08),0 4px 10px -2px rgba(20,33,61,.14);transition:transform .55s var(--spring),width .4s var(--ease)}
+.legend{display:flex;gap:18px;margin-top:22px;font-size:13.5px;color:var(--ink-2)}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.legend i{width:12px;height:12px;border-radius:4px}
+.plot{position:relative;height:320px;display:grid;grid-template-columns:40px 1fr;gap:10px}
+.yax{position:relative;font:400 11px/1 var(--mono);color:var(--muted)}
+.yax span{position:absolute;right:0;transform:translateY(50%)}
+.area{position:relative;border-bottom:1px solid var(--navy-tint-2)}
+.grid-l{position:absolute;left:0;right:0;border-top:1px dashed var(--navy-tint-2)}
+.groups{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr)}
+.group{position:relative;display:flex;align-items:flex-end;justify-content:center;gap:8px;padding:0 12%}
+.bar{position:relative;flex:1;max-width:64px;border-radius:12px 12px 4px 4px;height:var(--h);transition:height .8s var(--spring),filter .2s;cursor:pointer}
+.bar.b{background:var(--base)}.bar.s{background:var(--scale)}
+.bar:hover,.bar:focus-visible{filter:brightness(1.08) saturate(1.05)}
+.bar .v{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);font:500 12px/1 var(--mono);color:var(--ink-2)}
+.xax{display:grid;grid-template-columns:repeat(3,1fr);margin-left:50px;padding-top:12px;font-size:13.5px;font-weight:600;text-align:center}
+.xax small{display:block;font:400 11px/1.4 var(--mono);color:var(--muted)}
+.tip{position:absolute;z-index:5;pointer-events:none;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.4;background:rgba(20,33,61,.86);color:#fff;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:var(--shadow-2);opacity:0;transform:translate(-50%,-100%) translateY(-6px) scale(.96);transition:opacity .18s,transform .3s var(--spring);white-space:nowrap}
+.tip.on{opacity:1;transform:translate(-50%,-100%) translateY(-12px) scale(1)}
+.tip .mono{color:var(--amber-soft)}
+
+footer{margin-top:96px;padding:32px 0 40px}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;padding-top:24px;border-top:1px solid var(--navy-tint-2);font-size:13px;color:var(--muted)}
+.foot nav{display:flex;flex-wrap:wrap;gap:18px}
+.foot a:hover{color:var(--ink)}
+
+/* reveal */
+.js .rv{opacity:0;transform:translateY(18px)}
+.rv.in{opacity:1;transform:none;transition:opacity .9s var(--ease) var(--d,0s),transform 1s var(--spring) var(--d,0s)}
+
+@media (max-width:1020px){
+  .hero-grid,.chart-card{grid-template-columns:1fr}
+  .bento{grid-template-columns:1fr 1fr}
+  .t-fail{grid-row:auto}
+  .facts{grid-template-columns:1fr 1fr}
+}
+@media (max-width:640px){
+  .wrap{padding:0 16px}
+  .nav{padding:0 10px;top:8px}
+  .nav-in{padding-left:14px;gap:8px}
+  .brand span{display:none}
+  .status{padding:8px 10px}
+  .hero{padding-top:44px}
+  .lead{font-size:16.5px}
+  .rqs,.bento{grid-template-columns:1fr}
+  .t-lab,.t-fail,.t-cc{grid-column:auto}
+  .fails{grid-template-columns:1fr}
+  .chart-card{padding:22px;gap:20px;border-radius:24px}
+  .plot{height:260px;grid-template-columns:32px 1fr}
+  .xax{margin-left:42px}
+  .group{gap:5px;padding:0 8%}
+  .fact{padding:18px}
+  .tag{top:10px;font-size:10px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition-duration:.01ms!important;animation:none!important;scroll-behavior:auto!important}
+  .js .rv{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="#top" aria-label="RDD-X home"><i aria-hidden="true"></i>RDD-X</a>
+    <nav class="links" aria-label="Primary">
+      <a href="#top" aria-current="page">Home</a>
+      <a href="#tools">Detection Lab</a>
+      <a href="#tools">Small Damage</a>
+      <a href="#tools">Cross-Country</a>
+      <a href="#tools">Model Arena</a>
+      <a href="#tools">Failure Gallery</a>
+      <a href="#chart">Experiments</a>
+      <a href="#questions">Methodology</a>
+    </nav>
+    <span class="status" title="No trained model is connected yet; outputs are illustrative."><b aria-hidden="true"></b>Demo mode</span>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <p class="eyebrow rv">Undergraduate research · Computer vision</p>
+          <h1 class="rv" style="--d:.06s">Cross-regional generalisation of <em>small</em> road damage detection</h1>
+          <p class="lead rv" style="--d:.12s">Road-damage detectors are usually trained and tested on roads from the same country. We study what happens when they meet roads they have never seen — focusing on the small cracks and potholes that are easiest to miss — and whether scale-aware image processing helps.</p>
+          <div class="ctas rv" style="--d:.18s">
+            <a class="btn btn-primary" href="#tools">Open the Detection Lab <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+            <a class="btn btn-ghost" href="#questions">Read the methodology</a>
+          </div>
+        </div>
+
+        <figure class="compare tilt rv" style="--d:.2s">
+          <div class="stage" id="stage">
+            <img src="../backend/samples/sample_urban.jpg" alt="Synthetic urban road scene with several surface defects" width="960" height="600">
+            <div class="layer" aria-hidden="true">
+              <img src="../backend/samples/sample_urban.jpg" alt="">
+              <svg viewBox="0 0 960 600" preserveAspectRatio="none">
+                <g fill="none" stroke-width="3.5" stroke-linejoin="round">
+                  <rect x="250" y="470" width="220" height="110" rx="6" stroke="#F4C56B"/>
+                  <rect x="556" y="326" width="57" height="108" rx="5" stroke="#9CC6FF"/>
+                  <rect x="467" y="201" width="31" height="17" rx="3" stroke="#FF8F5E"/>
+                  <rect x="531" y="232" width="28" height="12" rx="3" stroke="#FF8F5E"/>
+                  <circle cx="482.5" cy="209.5" r="30" stroke="#FF8F5E" stroke-width="2" stroke-dasharray="4 6" opacity=".9"/>
+                  <circle cx="545" cy="238" r="27" stroke="#FF8F5E" stroke-width="2" stroke-dasharray="4 6" opacity=".9"/>
+                </g>
+                <g font-family="DM Mono, monospace" font-size="22" font-weight="500">
+                  <rect x="250" y="436" width="214" height="30" rx="8" fill="#F4C56B"/><text x="262" y="458" fill="#14213D">D20 Alligator</text>
+                  <rect x="620" y="326" width="232" height="30" rx="8" fill="#9CC6FF"/><text x="632" y="348" fill="#14213D">D00 Longitudinal</text>
+                  <rect x="268" y="160" width="176" height="30" rx="8" fill="#FF8F5E"/><text x="280" y="182" fill="#14213D">D10 · small</text>
+                  <rect x="578" y="252" width="176" height="30" rx="8" fill="#FF8F5E"/><text x="590" y="274" fill="#14213D">D40 · small</text>
+                </g>
+              </svg>
+            </div>
+            <span class="tag l">Original</span><span class="tag r">Annotated</span>
+            <div class="handle" aria-hidden="true"></div>
+            <input type="range" min="0" max="100" value="50" id="cmp" aria-label="Compare original and annotated image">
+          </div>
+          <figcaption class="caption">
+            <span><strong>Synthetic sample</strong> · illustrative annotations</span>
+            <span class="keys">
+              <span><i style="background:#F4C56B"></i>D20</span><span><i style="background:#9CC6FF"></i>D00</span><span><i style="background:#FF8F5E"></i>D10 / D40 small</span>
+            </span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="facts rv" style="--d:.1s" aria-label="RDD2022 dataset facts">
+        <div class="fact"><div class="n" data-count="47420">47,420</div><p>images</p><small>Road photographs, RDD2022</small></div>
+        <div class="fact"><div class="n" data-count="55000" data-suffix="+">55,000+</div><p>damage instances</p><small>Annotated bounding boxes</small></div>
+        <div class="fact"><div class="n">6</div><p>countries</p><small>India, Japan, China, Czech Republic, Norway, United States</small></div>
+        <div class="fact"><div class="n">4</div><p>classes studied</p><small>D00 longitudinal · D10 transverse · D20 alligator · D40 pothole</small></div>
+      </div>
+      <p class="src">Dataset figures from the RDD2022 paper (Arya et al.).</p>
+    </div>
+  </section>
+
+  <section class="block" id="questions">
+    <div class="wrap">
+      <div class="head rv">
+        <div><p class="eyebrow">Research questions</p><h2>Three questions, asked carefully.</h2></div>
+        <p>Each tool on this platform exists to answer one of these. Nothing here is a result until a trained model is connected and evaluated.</p>
+      </div>
+      <div class="rqs">
+        <article class="rq rv" style="--d:0s"><span class="num">RQ1</span><h3>How much does detection performance drop on countries not used for training?</h3><p>Train on a subset of RDD2022 countries, test on the held-out ones.</p></article>
+        <article class="rq rv" style="--d:.08s"><span class="num">RQ2</span><h3>Are small defects disproportionately missed — and does this worsen across regions?</h3><p>Recall broken down by box size, in-region versus unseen region.</p></article>
+        <article class="rq rv" style="--d:.16s"><span class="num">RQ3</span><h3>Does scale-aware processing improve small-defect recall?</h3><p>Contrast enhancement and tiled inference, compared against a plain baseline.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="tools">
+    <div class="wrap">
+      <div class="head rv">
+        <div><p class="eyebrow">Research tools</p><h2>Six instruments for one question: what gets missed, and why.</h2></div>
+      </div>
+      <div class="bento">
+        <a href="#" class="tool t-lab tilt rv"><span class="idx">01 · Detection Lab</span><div><h3>AI Detection Lab</h3><p>Upload a road image, run a detector, inspect every box with its confidence and size class.</p></div><span class="go">Open lab</span></a>
+        <a href="#" class="tool t-fail tilt rv" style="--d:.06s">
+          <span class="badge">Signature feature</span>
+          <div><span class="idx">02 · Failure Gallery</span><h3 style="margin-top:10px">Failure Gallery</h3><p>Every false positive and false negative, explained — so mistakes become evidence rather than noise.</p></div>
+          <div class="fails">
+            <div class="fail fn"><b>FALSE NEGATIVE</b>Hairline transverse crack under 20 px, lost after downscaling.</div>
+            <div class="fail fp"><b>FALSE POSITIVE</b>Tree shadow edge read as a longitudinal crack.</div>
+            <div class="fail fp"><b>FALSE POSITIVE</b>Fresh sealant strip mistaken for D00.</div>
+            <div class="fail fn"><b>FALSE NEGATIVE</b>Small pothole in low light, contrast too flat.</div>
+          </div>
+          <span class="go">Browse failures</span>
+        </a>
+        <a href="#" class="tool tilt rv" style="--d:.1s"><span class="idx">03</span><div><h3>Small Damage Intelligence</h3><p>Isolate defects by pixel area and see where recall falls away.</p></div><span class="go">Explore</span></a>
+        <a href="#" class="tool tilt rv" style="--d:.14s"><span class="idx">04</span><div><h3>Model Battle Arena</h3><p>Baseline vs scale-aware, on the same image, side by side.</p></div>
+          <div class="duel"><i style="background:var(--base)"></i>vs<i style="background:var(--scale)"></i></div><span class="go">Compare</span></a>
+        <a href="#" class="tool t-cc tilt rv" style="--d:.08s"><span class="idx">05</span><div><h3>Cross-Country Comparison</h3><p>Six RDD2022 countries, split into training and unseen regions.</p></div>
+          <div class="flags" aria-label="Example split"><span>Japan</span><span>India</span><span>Czech Republic</span><span class="u">Norway · unseen</span><span class="u">China · unseen</span><span class="u">United States · unseen</span></div>
+          <span class="go">Compare regions</span></a>
+        <a href="#" class="tool t-cc tilt rv" style="--d:.12s"><span class="idx">06</span><div><h3>Experiment Playground</h3><p>Toggle contrast enhancement, tile size and confidence thresholds; log every run with its settings.</p></div><span class="go">Start an experiment</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="chart">
+    <div class="wrap">
+      <div class="chart-card rv">
+        <div>
+          <span class="demo">Demonstration data</span>
+          <h3>Recall by defect size</h3>
+          <p class="note">Placeholder numbers that show how the comparison will be presented. They are not findings, and will be replaced by measured results once a trained model is evaluated.</p>
+          <div class="seg" role="group" aria-label="Chart metric">
+            <span class="pill" aria-hidden="true"></span>
+            <button type="button" aria-pressed="true" data-mode="recall">Recall</button>
+            <button type="button" aria-pressed="false" data-mode="missed">Missed</button>
+          </div>
+          <div class="legend"><span><i style="background:var(--base)"></i>Baseline</span><span><i style="background:var(--scale)"></i>Scale-aware</span></div>
+        </div>
+        <div>
+          <div class="plot">
+            <div class="yax" aria-hidden="true"><span style="bottom:0">0</span><span style="bottom:25%">25</span><span style="bottom:50%">50</span><span style="bottom:75%">75</span><span style="bottom:100%">100%</span></div>
+            <div class="area" id="area">
+              <div class="grid-l" style="bottom:25%"></div><div class="grid-l" style="bottom:50%"></div><div class="grid-l" style="bottom:75%"></div><div class="grid-l" style="bottom:100%"></div>
+              <div class="groups" id="groups"></div>
+              <div class="tip" id="tip" role="status"></div>
+            </div>
+          </div>
+          <div class="xax"><div>Small<small>&lt; 32² px</small></div><div>Medium<small>32²–96² px</small></div><div>Large<small>&gt; 96² px</small></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <span><strong style="color:var(--ink)">RDD-X</strong> · Cross-Regional Generalisation of Small Road Damage Detection Using Deep Learning · Undergraduate research, 2026</span>
+    <nav aria-label="Footer"><a href="#questions">Methodology</a><a href="#tools">Failure Gallery</a><a href="#chart">Experiments</a><a href="https://github.com/sekilab/RoadDamageDetector" rel="noopener">RDD2022 dataset</a></nav>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  /* comparison slider */
+  const stage = document.getElementById('stage'), cmp = document.getElementById('cmp');
+  const setPos = v => stage.style.setProperty('--pos', v + '%');
+  cmp.addEventListener('input', e => setPos(e.target.value));
+  setPos(cmp.value);
+  if (!reduce) { // gentle intro sweep
+    let t0; const from = 82, to = 50;
+    const step = ts => { t0 ??= ts; const p = Math.min((ts - t0) / 1400, 1), e = 1 - Math.pow(1 - p, 4);
+      const v = from + (to - from) * e; cmp.value = v; setPos(v); if (p < 1) requestAnimationFrame(step); };
+    setTimeout(() => requestAnimationFrame(step), 700);
+  }
+
+  /* tilt toward cursor */
+  if (fine && !reduce) {
+    document.querySelectorAll('.tilt').forEach(el => {
+      const max = el.classList.contains('compare') ? 2.5 : 3.5;
+      el.addEventListener('pointermove', e => {
+        const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+        el.style.transition = 'transform .15s ease-out, box-shadow .4s';
+        el.style.transform = `perspective(1000px) rotateX(${(-y * max).toFixed(2)}deg) rotateY(${(x * max).toFixed(2)}deg) translateY(-4px)`;
+      });
+      el.addEventListener('pointerleave', () => { el.style.transition = 'transform .7s cubic-bezier(.34,1.4,.64,1), box-shadow .4s'; el.style.transform = ''; });
+    });
+  }
+
+  /* staggered reveal */
+  const els = document.querySelectorAll('.rv');
+  if (reduce || !('IntersectionObserver' in window)) els.forEach(el => el.classList.add('in'));
+  else {
+    const io = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } }), { rootMargin: '0px 0px -8% 0px' });
+    els.forEach(el => io.observe(el));
+  }
+
+  /* count-up figures */
+  if (!reduce) document.querySelectorAll('[data-count]').forEach(el => {
+    const end = +el.dataset.count, suf = el.dataset.suffix || '';
+    const io = new IntersectionObserver(([en]) => { if (!en.isIntersecting) return; io.disconnect(); let t0;
+      const step = ts => { t0 ??= ts; const p = Math.min((ts - t0) / 1200, 1), e = 1 - Math.pow(1 - p, 3);
+        el.textContent = Math.round(end * e).toLocaleString('en-US') + (p === 1 ? suf : ''); if (p < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step); });
+    io.observe(el);
+  });
+
+  /* chart (DEMONSTRATION DATA) */
+  const data = [{ k: 'Small', b: 25, s: 43 }, { k: 'Medium', b: 60, s: 65 }, { k: 'Large', b: 77, s: 78 }];
+  const groups = document.getElementById('groups'), tip = document.getElementById('tip'), area = document.getElementById('area');
+  let mode = 'recall';
+  data.forEach(d => {
+    const g = document.createElement('div'); g.className = 'group';
+    [['b', 'Baseline'], ['s', 'Scale-aware']].forEach(([key, name]) => {
+      const bar = document.createElement('div');
+      bar.className = 'bar ' + key; bar.tabIndex = 0; bar.dataset.key = key; bar.dataset.name = name; bar.dataset.size = d.k;
+      bar.innerHTML = '<span class="v mono"></span>'; bar._d = d; g.appendChild(bar);
+    });
+    groups.appendChild(g);
+  });
+  const bars = [...groups.querySelectorAll('.bar')];
+  const val = bar => mode === 'recall' ? bar._d[bar.dataset.key] : 100 - bar._d[bar.dataset.key];
+  const render = () => bars.forEach(bar => {
+    const v = val(bar); bar.style.setProperty('--h', v + '%'); bar.firstChild.textContent = v + '%';
+    bar.setAttribute('aria-label', `${bar.dataset.name}, ${bar.dataset.size} defects: ${v}% ${mode} (demonstration data)`);
+  });
+  const show = bar => {
+    const r = bar.getBoundingClientRect(), a = area.getBoundingClientRect(), v = val(bar);
+    tip.innerHTML = `<strong>${bar.dataset.name}</strong> · ${bar.dataset.size}<br><span class="mono">${v}%</span> ${mode === 'recall' ? 'recalled' : 'missed'} <span style="opacity:.6">· demo</span>`;
+    const half = tip.offsetWidth / 2, x = Math.min(Math.max(r.left - a.left + r.width / 2, half - 40), a.width - half + 40);
+    tip.style.left = x + 'px'; tip.style.top = (r.top - a.top) + 'px'; tip.classList.add('on');
+  };
+  bars.forEach(bar => {
+    bar.addEventListener('pointerenter', () => show(bar)); bar.addEventListener('focus', () => show(bar));
+    bar.addEventListener('pointerleave', () => tip.classList.remove('on')); bar.addEventListener('blur', () => tip.classList.remove('on'));
+  });
+  if (!reduce) { bars.forEach(b => b.style.setProperty('--h', '0%'));
+    const io = new IntersectionObserver(([en]) => { if (en.isIntersecting) { io.disconnect(); setTimeout(render, 250); } }, { threshold: .3 });
+    io.observe(area);
+  } else render();
+
+  /* segmented control with sliding pill */
+  const seg = document.querySelector('.seg'), pill = seg.querySelector('.pill'), btns = [...seg.querySelectorAll('button')];
+  const place = btn => { pill.style.width = btn.offsetWidth + 'px'; pill.style.transform = `translateX(${btn.offsetLeft - 4}px)`; };
+  btns.forEach(btn => btn.addEventListener('click', () => {
+    btns.forEach(b => b.setAttribute('aria-pressed', b === btn)); place(btn);
+    mode = btn.dataset.mode; tip.classList.remove('on'); render();
+  }));
+  const sync = () => place(btns.find(b => b.getAttribute('aria-pressed') === 'true'));
+  sync(); addEventListener('resize', sync); document.fonts && document.fonts.ready.then(sync);
+})();
+</script>
+</body>
+</html>
