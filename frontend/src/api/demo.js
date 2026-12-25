@@ -3,8 +3,9 @@
 // backend by scripts/sync-demo.mjs). Nothing is predicted, measured or timed:
 // values that would need the backend are returned as null.
 import { ApiError } from './errors'
+import { isTrue } from './setting'
 
-export const DEMO_ONLY = import.meta.env.VITE_DEMO_ONLY === 'true'
+export const DEMO_ONLY = isTrue(import.meta.env.VITE_DEMO_ONLY)
 
 const DATASETS = ['countries', 'size_analysis', 'experiments', 'failures', 'samples', 'dataset_stats']
 const REASON = 'This online demo does not include a trained model.'

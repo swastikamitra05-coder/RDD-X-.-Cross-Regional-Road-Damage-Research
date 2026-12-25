@@ -104,8 +104,8 @@ export function DataNotice({ payload, what = 'values on this page' }) {
         <div>
           <strong>Demonstration data, not research findings</strong>
           <p>
-            The {what} are hand-authored illustrations used to demonstrate the platform. They will be replaced
-            automatically when the evaluation pipeline writes real results (<code>backend/data/results/</code>).
+            The {what} are hand-authored illustrations used to demonstrate the platform. Real results are not
+            available yet; they will replace these values once a trained model has been evaluated.
           </p>
         </div>
       </Reveal>

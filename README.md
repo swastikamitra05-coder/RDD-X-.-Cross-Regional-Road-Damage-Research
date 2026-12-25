@@ -148,10 +148,10 @@ With `VITE_DEMO_ONLY=true`, the site runs without FastAPI. It shows the bundled 
 | Vercel setting | Value |
 |---|---|
 | Root Directory | `frontend` |
-| Framework Preset | Vite (build `npm run build`, output `dist`) |
-| Environment variable | `VITE_DEMO_ONLY` = `true` |
+| Framework Preset | Vite (output `dist`; the build command comes from `frontend/vercel.json`) |
+| Environment variable | None needed: demo mode is on by default for production and preview builds |
 
-The variable is read at build time, so redeploy after changing it. If the backend demo files change, run `npm run demo:sync` in `frontend/` to update the copies.
+To connect a backend later, set `VITE_DEMO_ONLY` to `false` in Vercel. The variable is read at build time, so redeploy after changing it. If the backend demo files change, run `npm run demo:sync` in `frontend/` to update the copies.
 
 ### Tests
 

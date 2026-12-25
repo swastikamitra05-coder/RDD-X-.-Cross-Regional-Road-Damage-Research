@@ -110,7 +110,7 @@ function Gallery({ payload }) {
         {anyFilter && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setType('all'); setCause('all'); setModel('all'); setCountry('all') }}>Clear filters</button>}
       </div>
 
-      {cases.length === 0 && <Card><EmptyState title="No failure cases yet" icon="gallery">Run <code>scripts/evaluate.py --export-failures 20</code> to collect cases.</EmptyState></Card>}
+      {cases.length === 0 && <Card><EmptyState title="No failure cases yet" icon="gallery">Cases will appear here once a trained model has been evaluated.</EmptyState></Card>}
       {cases.length > 0 && filtered.length === 0 && <Card><EmptyState title="No cases match these filters">Try clearing one of the filters.</EmptyState></Card>}
 
       <div className="grid grid-3">

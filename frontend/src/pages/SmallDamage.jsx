@@ -66,9 +66,9 @@ function SizeAnalysis({ payload }) {
 
       <div className="grid grid-4">
         <div className="card stat"><div className="label">Size thresholds</div><div className="value" style={{ fontSize: '1.15rem', marginTop: 8 }}>{d.thresholds.small}</div><div className="sub">= small ({d.thresholds.mode} pixels, COCO convention)</div></div>
-        <div className="card stat"><div className="label">Small defects missed · {d.models[modelIds[0]].name}</div><div className="value">{pct(missShare)}</div><div className="sub">{b.small.missed} of {b.small.gt} small instances</div></div>
-        <div className="card stat"><div className="label">Recall gap, small vs. large</div><div className="value">{b.large.recall !== null && b.small.recall !== null ? `${((b.large.recall - b.small.recall) * 100).toFixed(0)} pts` : '—'}</div><div className="sub">{d.models[modelIds[0]].name}</div></div>
-        <div className="card stat"><div className="label">Small-recall change, scale-aware</div><div className="value">{gain !== null ? `${gain >= 0 ? '+' : ''}${(gain * 100).toFixed(0)} pts` : '—'}</div><div className="sub">vs. baseline</div></div>
+        <div className="card stat"><div className="label">Small defects missed · {d.models[modelIds[0]].name}</div><div className="value">{pct(missShare)}</div><div className="sub">{b.small.missed} of {b.small.gt} small instances</div><div style={{ marginTop: 12 }}><SourceBadge source={payload.source} /></div></div>
+        <div className="card stat"><div className="label">Recall gap, small vs. large</div><div className="value">{b.large.recall !== null && b.small.recall !== null ? `${((b.large.recall - b.small.recall) * 100).toFixed(0)} pts` : '—'}</div><div className="sub">{d.models[modelIds[0]].name}</div><div style={{ marginTop: 12 }}><SourceBadge source={payload.source} /></div></div>
+        <div className="card stat"><div className="label">Small-recall change, scale-aware</div><div className="value">{gain !== null ? `${gain >= 0 ? '+' : ''}${(gain * 100).toFixed(0)} pts` : '—'}</div><div className="sub">vs. baseline</div><div style={{ marginTop: 12 }}><SourceBadge source={payload.source} /></div></div>
       </div>
 
       <div className="grid grid-2">
@@ -126,7 +126,7 @@ function SizeAnalysis({ payload }) {
 
         <ChartCard title="Small-object recall by country" subtitle="Does the small-object gap widen on unseen roads?" source={payload.source} legend={legend}
           table={<SimpleTable columns={[{ key: 'country', label: 'Country' }, ...modelIds.map((m) => ({ key: m, label: d.models[m].name, num: true, render: (r) => pct(r[m], 1) }))]} rows={countryRows} />}>
-          {countryRows.length === 0 ? <EmptyState title="No per-country breakdown">Run the evaluation script to populate this chart.</EmptyState> : (
+          {countryRows.length === 0 ? <EmptyState title="No per-country breakdown">Results for each country are not available yet.</EmptyState> : (
             <div className="chart-box">
               <ResponsiveContainer>
                 <BarChart data={countryRows} barGap={2} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
@@ -161,7 +161,7 @@ function DatasetSizes({ payload }) {
       legend={countries && SIZES.map((s, i) => <LegendItem key={s} color={[SEQ_RAMP[2], SEQ_RAMP[4], SEQ_RAMP[6]][i]}>{SIZE_META[s].label} ({SIZE_META[s].rule})</LegendItem>)}>
       {!countries ? (
         <EmptyState title="Not computed yet" icon="database">
-          {payload.meta?.description || 'Run scripts/dataset_stats.py to compute these from the dataset.'}
+          Real RDD2022 statistics have not been computed yet. They will appear here once the dataset has been analysed.
         </EmptyState>
       ) : (
         <div className="chart-box tall">

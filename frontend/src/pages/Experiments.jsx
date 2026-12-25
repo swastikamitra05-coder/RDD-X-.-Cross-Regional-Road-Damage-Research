@@ -42,7 +42,7 @@ function Playground({ payload }) {
   const focused = all.find((e) => e.id === focus)
   const best = useMemo(() => withResults.reduce((b, e) => (!b || (e.metrics.small_recall ?? 0) > (b.metrics.small_recall ?? 0) ? e : b), null), [withResults])
 
-  if (!all.length) return <Card><EmptyState title="No experiments recorded yet">Run scripts/evaluate.py to register results.</EmptyState></Card>
+  if (!all.length) return <Card><EmptyState title="No experiments recorded yet">Results will appear here once a trained model has been evaluated.</EmptyState></Card>
 
   return (
     <div className="stack">

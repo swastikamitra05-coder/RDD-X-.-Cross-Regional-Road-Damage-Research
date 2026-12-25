@@ -280,7 +280,7 @@ function Results({ result, input, showGt, setShowGt }) {
       <Card title={live ? 'Detections' : 'Example boxes'} subtitle={live ? 'Every predicted box with its category, confidence and size bucket.' : 'Hand-written for this synthetic image; not model output.'}>
         {detections.length === 0 ? (
           <EmptyState title={result.mode === 'model' ? 'No damage detected' : live ? 'No predictions available' : 'No example boxes at this threshold'}>
-            {result.mode === 'model' ? 'Try lowering the confidence threshold or enabling tiled inference.' : live ? 'Connect trained weights to produce predictions (see docs/INTEGRATION.md).' : 'Try lowering the confidence threshold.'}
+            {result.mode === 'model' ? 'Try lowering the confidence threshold or enabling tiled inference.' : live ? 'Predictions will be available once a trained model is connected.' : 'Try lowering the confidence threshold.'}
           </EmptyState>
         ) : (
           <div className="table-wrap">

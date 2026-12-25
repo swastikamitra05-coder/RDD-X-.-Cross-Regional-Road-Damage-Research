@@ -155,7 +155,7 @@ function DatasetComposition({ payload }) {
   return (
     <Card title="Dataset composition by country" subtitle="Images and annotated instances per country in RDD2022." actions={payload.data && <SourceBadge source={payload.source} />}>
       {!countries ? (
-        <EmptyState title="Not computed yet" icon="database">{payload.meta?.description}</EmptyState>
+        <EmptyState title="Not computed yet" icon="database">Real RDD2022 statistics have not been computed yet. They will appear here once the dataset has been analysed.</EmptyState>
       ) : (
         <SimpleTable
           columns={[
