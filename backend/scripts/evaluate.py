@@ -49,9 +49,12 @@ def describe_run(args) -> dict:
     models = {}
     for mid in args.models:
         path, fallback = detector._weights_for(mid)
+        digest = hashlib.sha256()
         with open(path, "rb") as f:
-            models[mid] = {"weights_file": path.name, "uses_fallback_weights": fallback,
-                           "sha256": hashlib.file_digest(f, "sha256").hexdigest()}
+            while chunk := f.read(1024 * 1024):  # in parts: weights files can be large
+                digest.update(chunk)
+        models[mid] = {"weights_file": path.name, "uses_fallback_weights": fallback,
+                       "sha256": digest.hexdigest()}
     return {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "split": args.split, "confidence": args.conf, "limit_per_country": args.limit,
             "train_countries": args.train_countries, "models": models}
