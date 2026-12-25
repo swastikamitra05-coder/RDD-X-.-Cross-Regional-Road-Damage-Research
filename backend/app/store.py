@@ -7,10 +7,16 @@ came from so the UI can label it honestly.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 from functools import lru_cache
+from pathlib import Path
 
-from .config import DEMO_DIR, RESULTS_DIR
+from . import provenance
+from .config import DEMO_DIR, RESULTS_DIR, SAMPLES_DIR
+
+log = logging.getLogger(__name__)
 
 DATASETS = {
     "countries": "Cross-country model performance",
@@ -32,15 +38,28 @@ def _read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-@lru_cache(maxsize=None)
+def _real_source(name: str, payload) -> str | None:
+    """Source of a results file, or None if it must not be presented as real results."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("meta", {}), dict):
+        raise ValueError("unexpected structure")
+    demo = DEMO_DIR / f"{name}.json"
+    reason = provenance.problem(name, payload, _read(demo).get("data") if demo.exists() else None)
+    if reason:
+        log.warning("Ignoring data/results/%s.json: %s.", name, reason)
+        return None
+    return payload["meta"]["source"]
+
+
+@lru_cache(maxsize=32)
 def _load_cached(name: str, mtime_key: tuple):
     results = RESULTS_DIR / f"{name}.json"
+    source = None
     if results.exists():
         payload = _read(results)
-        source = payload.get("meta", {}).get("source", "experimental")
-        if source == "demo":  # never let a results file masquerade as demo or vice-versa
-            source = "experimental"
-    else:
+        source = _real_source(name, payload)
+    if source is None:
+        if not (DEMO_DIR / f"{name}.json").exists():
+            raise FileNotFoundError(name)
         payload = _read(DEMO_DIR / f"{name}.json")
         source = "demo"
     return {"dataset": name, "source": source, "source_label": SOURCE_LABELS[source],
@@ -63,21 +82,31 @@ def load(name: str) -> dict:
 def sources() -> dict:
     out = {}
     for name in DATASETS:
-        out[name] = "experimental" if (RESULTS_DIR / f"{name}.json").exists() else (
-            "demo" if (DEMO_DIR / f"{name}.json").exists() else "missing")
-        if out[name] == "experimental":
-            try:
-                src = _read(RESULTS_DIR / f"{name}.json").get("meta", {}).get("source")
-                if src == "dataset":
-                    out[name] = "dataset"
-            except (OSError, json.JSONDecodeError):
-                out[name] = "invalid"
+        try:
+            out[name] = load(name)["source"]  # exactly what the site will show
+        except FileNotFoundError:
+            out[name] = "missing"
+        except (OSError, ValueError):  # ValueError includes malformed JSON
+            out[name] = "invalid"
     return out
 
 
 def find_sample(sample_id: str) -> dict | None:
     try:
         data = load("samples")["data"] or []
-    except (KeyError, FileNotFoundError):
+    except (KeyError, OSError, ValueError):
         return None
     return next((s for s in data if s.get("id") == sample_id), None)
+
+
+def matching_sample(sample_id: str | None, upload: bytes) -> dict | None:
+    """The sample's annotations, only if `upload` is exactly that sample's image file."""
+    sample = find_sample(sample_id) if sample_id else None
+    if sample is None:
+        return None
+    try:
+        original = (SAMPLES_DIR / Path(sample["image"]).name).read_bytes()
+    except (KeyError, OSError):
+        return None
+    same = hashlib.sha256(original).digest() == hashlib.sha256(upload).digest()
+    return sample if same else None

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DEMO_ONLY, demoApi } from './demo'
 import { ApiError } from './errors'
+import { createLatest } from './latest'
 
 const UNAVAILABLE = 'The research server is not available right now. Please try again in a moment.'
   + (import.meta.env.DEV ? ' (Developer: start the backend with "uvicorn app.main:app"; see README.)' : '')
@@ -41,6 +42,13 @@ const liveApi = {
 }
 
 export const api = DEMO_ONLY ? demoApi : liveApi
+
+/** createLatest() for a component: also cancels when the page is left. */
+export function useLatestRequest() {
+  const [latest] = useState(createLatest)
+  useEffect(() => latest.cancel, [latest])
+  return latest
+}
 
 /** Generic data hook with loading / error / reload. */
 export function useApi(fn, deps = []) {

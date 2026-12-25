@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, sampleToFile, useDataset } from '../api/client'
+import { api, sampleToFile, useDataset, useLatestRequest } from '../api/client'
 import { DEMO_ONLY } from '../api/demo'
 import AnnotatedImage, { BoxLegend } from '../components/AnnotatedImage'
 import { useStatus } from '../components/StatusContext'
@@ -33,7 +33,7 @@ export default function DetectionLab() {
   const [runError, setRunError] = useState(null)
   const [drag, setDrag] = useState(false)
   const fileRef = useRef(null)
-  const abortRef = useRef(null)
+  const { begin } = useLatestRequest()
 
   const st = status.data
   const maxMb = st?.upload?.max_mb ?? 10
@@ -50,7 +50,6 @@ export default function DetectionLab() {
   }, [modelId, model?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => input?.url?.startsWith('blob:') && URL.revokeObjectURL(input.url), [input])
-  useEffect(() => () => abortRef.current?.abort(), [])
 
   const pickFile = (file) => {
     if (!file || DEMO_ONLY) return
@@ -59,6 +58,8 @@ export default function DetectionLab() {
       setInputError(err)
       return
     }
+    begin() // cancel any analysis of the previous image
+    setRunning(false)
     setInputError(null)
     setResult(null)
     setRunError(null)
@@ -66,22 +67,23 @@ export default function DetectionLab() {
   }
 
   const pickSample = async (s) => {
+    const signal = begin()
+    setRunning(false)
     setInputError(null)
     setResult(null)
     setRunError(null)
     try {
       const file = await sampleToFile(s)
+      if (signal.aborted) return
       setInput({ file, url: s.image, sampleId: s.id, name: s.title })
     } catch (e) {
-      setInputError(e.message)
+      if (!signal.aborted) setInputError(e.message)
     }
   }
 
   const run = async () => {
     if (!input) return
-    abortRef.current?.abort()
-    const ctrl = new AbortController()
-    abortRef.current = ctrl
+    const signal = begin()
     const fd = new FormData()
     fd.append('file', input.file)
     fd.append('model_id', modelId)
@@ -92,12 +94,12 @@ export default function DetectionLab() {
     setRunning(true)
     setRunError(null)
     try {
-      const r = await api.detect(fd, ctrl.signal)
-      setResult(r)
+      const r = await api.detect(fd, signal)
+      if (!signal.aborted) setResult(r)
     } catch (e) {
-      if (e.name !== 'AbortError') setRunError(e)
+      if (!signal.aborted) setRunError(e)
     } finally {
-      setRunning(false)
+      if (!signal.aborted) setRunning(false)
     }
   }
 

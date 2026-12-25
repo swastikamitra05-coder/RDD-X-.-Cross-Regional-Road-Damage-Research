@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, sampleToFile, useDataset } from '../api/client'
+import { api, sampleToFile, useDataset, useLatestRequest } from '../api/client'
 import { DEMO_ONLY } from '../api/demo'
 import AnnotatedImage, { BoxLegend } from '../components/AnnotatedImage'
 import { useStatus } from '../components/StatusContext'
@@ -23,33 +23,56 @@ export default function BattleArena() {
   const fileRef = useRef(null)
   const maxMb = status.data?.upload?.max_mb ?? 10
 
-  const run = async (inp = input, c = conf) => {
+  const latest = useLatestRequest()
+  const confRef = useRef(conf) // always the slider's current value, even inside older callbacks
+
+  const run = async (inp = input, signal) => {
     if (!inp) return
+    signal ??= latest.begin()
     const fd = new FormData()
     fd.append('file', inp.file)
-    fd.append('confidence', String(c))
+    fd.append('confidence', String(confRef.current))
     if (inp.sampleId) fd.append('sample_id', inp.sampleId)
     setRunning(true)
     setError(null)
     try {
-      setResult(await api.compare(fd))
+      const r = await api.compare(fd, signal)
+      if (!signal.aborted) setResult(r)
     } catch (e) {
+      if (signal.aborted) return
       setError(e)
       setResult(null)
     } finally {
-      setRunning(false)
+      if (!signal.aborted) setRunning(false)
     }
   }
 
   const chooseSample = async (s) => {
+    const signal = latest.begin(true)
     try {
       const file = await sampleToFile(s)
+      if (signal.aborted) return
+      latest.chosen(signal)
       const inp = { file, url: s.image, sampleId: s.id, name: s.title }
       setInput(inp)
-      run(inp)
+      run(inp, signal)
     } catch (e) {
+      if (signal.aborted) return
+      latest.chosen(signal)
       setError(e)
+      setRunning(false)
     }
+  }
+
+  const changeConf = (value) => {
+    confRef.current = value
+    setConf(value)
+  }
+  // While a new image is still loading, it will use the new value itself. Re-running
+  // the previous image here would cancel the visitor's choice.
+  const applyConf = (value) => {
+    changeConf(value)
+    if (!latest.isChoosing()) run()
   }
 
   const chooseFile = (file) => {
@@ -89,7 +112,7 @@ export default function BattleArena() {
             <div className="row" style={{ minWidth: 260 }}>
               <label className="small" htmlFor="arena-conf" style={{ fontWeight: 600 }}>Confidence ≥ <span className="mono">{conf.toFixed(2)}</span></label>
               <input id="arena-conf" type="range" min="0.05" max="0.95" step="0.05" value={conf} style={{ width: 130 }}
-                onChange={(e) => setConf(Number(e.target.value))} onPointerUp={(e) => run(input, Number(e.currentTarget.value))} onKeyUp={(e) => run(input, Number(e.currentTarget.value))} />
+                onChange={(e) => changeConf(Number(e.target.value))} onPointerUp={(e) => applyConf(Number(e.currentTarget.value))} onKeyUp={(e) => applyConf(Number(e.currentTarget.value))} />
             </div>
           </div>
           {samples.data?.source === 'demo' && <p className="small muted" style={{ margin: '12px 0 0' }}>Samples are synthetic images with exact ground truth, generated for demonstration.</p>}

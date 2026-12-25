@@ -15,7 +15,7 @@
 
 1. **One inference code path.** `scripts/evaluate.py` calls the same `app.detector.run_inference` as the website, so the preprocessing and tiling a visitor sees are exactly what was evaluated.
 2. **One matching rule.** IoU ≥ 0.5, class-aware, greedy by confidence. It is implemented in `backend/cv/metrics.py` and mirrored in `frontend/src/utils/boxes.js` for live TP/FP/FN highlighting.
-3. **Data provenance is structural, not cosmetic.** `store.load()` returns `source: demo | experimental | dataset` with every payload, and the UI renders a badge from that field. A results file can never be labelled as demo, or the reverse.
+3. **Data provenance is structural, not cosmetic.** `store.load()` returns `source: demo | experimental | dataset` with every payload, and the UI renders a badge from that field. A results file is shown as real only if `evaluate.py` or `dataset_stats.py` wrote it: they add a `meta.provenance` record with the script, settings, weights fingerprint and a SHA-256 of the measurements (`app/provenance.py`). Files that are empty, incomplete, demo-derived, unrecorded or changed afterwards are ignored, the reason is logged, and the labelled demo data is shown. This catches mistakes. It does not prove authenticity, because anyone who can edit the file can also recompute the record.
 4. **Graceful degradation.** Without `ultralytics` or weights, the API reports `mode: "demo"`. Uploads still get real preprocessing and quality analysis, and the prediction list stays empty.
 5. **No external services or secrets.** The world map is drawn locally from the `world-atlas` package; fonts come from Google Fonts with system-font fallbacks.
 
@@ -29,7 +29,13 @@
 | POST | `/api/detect` | multipart: `file`, `model_id`, `confidence`, `preprocessing` (comma list), `sliced`, `sample_id` |
 | POST | `/api/compare` | multipart: `file`, `confidence`, `sample_id`. Runs baseline and improved models |
 
-Upload validation: extension and MIME type (JPG/PNG/WebP), size (default 10 MB, `RDR_MAX_UPLOAD_MB`), real decode with OpenCV, and dimensions (32–6000 px).
+Upload validation: size (default 10 MB, `RDR_MAX_UPLOAD_MB`, checked before the form is read), extension and MIME type (JPG/PNG/WebP), dimensions read from the file header (32–6000 px and at most 25 megapixels), at most 50 JPEG scans (each scan costs a pass over the whole picture), then a real decode with OpenCV. The header check and decode run in a worker thread.
+
+Misuse protection (`app/limits.py`): POST requests are limited per visitor (default 30 per minute, reply `429`). Image work runs in 2 worker threads with up to 8 requests waiting (reply `503` when full). Counters are in memory and per server process. Forwarding headers are ignored unless `RDR_TRUSTED_IP_HEADER` names one that the proxy overwrites; a request carrying that header twice is refused (`400`). All limits are listed in `backend/.env.example`.
+
+`sample_id` returns the illustrative boxes only when the uploaded file is exactly that bundled sample. Otherwise the image is treated as an ordinary upload.
+
+A model is reported as `ready` only after its weights have loaded, its class IDs and names match `cv/classes.py`, and it has passed a test run. Corrupt files and wrong classes are not retried until the file changes. Memory or file-access problems are retried after 30 seconds, unclear errors after 5 minutes. A failed prediction never disables a loaded model.
 
 ## Result file schemas
 

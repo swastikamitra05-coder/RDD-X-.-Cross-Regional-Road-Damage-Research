@@ -18,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from app import provenance  # noqa: E402
 from cv.classes import CLASSES, COUNTRIES  # noqa: E402
 from cv.rdd import parse_voc  # noqa: E402
 from cv.sizes import BUCKETS, describe_thresholds, size_bucket  # noqa: E402
@@ -63,6 +64,11 @@ def main():
                         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                         "size_thresholds": describe_thresholds(args.size_mode)},
                "data": {"countries": countries}}
+    payload["meta"]["provenance"] = provenance.record(
+        "dataset_stats", payload["data"], {"size_mode": args.size_mode})
+    reason = provenance.problem("dataset_stats", payload, None)
+    if reason:
+        print(f"  ! The website will not show this file: {reason}.")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=2))
     print(f"Wrote {args.out}")

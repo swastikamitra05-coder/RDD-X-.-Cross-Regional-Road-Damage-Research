@@ -158,6 +158,9 @@ The variable is read at build time, so redeploy after changing it. If the backen
 ```bash
 cd backend
 python -m pytest
+
+cd ../frontend
+npm test
 ```
 
 ## Running the research pipeline

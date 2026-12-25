@@ -5,6 +5,7 @@ Run (from backend/):  uvicorn app.main:app --reload --port 8000
 from __future__ import annotations
 
 import base64
+import logging
 import time
 from collections import Counter
 from pathlib import Path
@@ -20,20 +21,38 @@ from cv.classes import CLASSES, CODE_TO_LABEL, COUNTRIES
 from cv.preprocess import STEPS, apply_pipeline, image_quality
 from cv.sizes import BUCKETS, describe_thresholds, size_bucket
 
-from . import detector, store
+from . import detector, limits, store
 from .config import (ALLOWED_EXTENSIONS, ALLOWED_MIME, CORS_ORIGINS, DEFAULT_CONFIDENCE,
-                     FRONTEND_DIST, MAX_IMAGE_SIDE, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB,
-                     MIN_IMAGE_SIDE, MODEL_REGISTRY, SAMPLES_DIR)
+                     FRONTEND_DIST, MAX_CONCURRENT_JOBS, MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE,
+                     MAX_QUEUED_JOBS, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB, MIN_IMAGE_SIDE,
+                     MODEL_REGISTRY, RATE_LIMIT_PER_MINUTE, SAMPLES_DIR, TRUSTED_IP_HEADER)
+from .imageinfo import TooComplexError, image_size
+
+logger = logging.getLogger(__name__)
+rate_limiter = limits.RateLimiter(RATE_LIMIT_PER_MINUTE)
+jobs = limits.JobPool(MAX_CONCURRENT_JOBS, MAX_QUEUED_JOBS)
 
 app = FastAPI(title="Road Damage Research API", version="0.1.0")
+# Added first so that CORS wraps it: refusals must be readable by the website too.
+app.add_middleware(limits.RequestGuard, limiter=rate_limiter, max_upload_mb=MAX_UPLOAD_MB,
+                   trusted_header=TRUSTED_IP_HEADER)
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS,
                    allow_methods=["GET", "POST"], allow_headers=["*"])
 app.mount("/static/samples", StaticFiles(directory=SAMPLES_DIR), name="samples")
 
 
 # --------------------------------------------------------------------------- helpers
-async def read_image(file: UploadFile) -> tuple[np.ndarray, int]:
-    """Validate extension, MIME type, size and real image content."""
+def check_dimensions(w: int, h: int) -> None:
+    if max(h, w) > MAX_IMAGE_SIDE or min(h, w) < MIN_IMAGE_SIDE:
+        raise HTTPException(400, f"Image dimensions {w}x{h} are outside the supported "
+                                 f"range ({MIN_IMAGE_SIDE}-{MAX_IMAGE_SIDE} px).")
+    if w * h > MAX_IMAGE_PIXELS:
+        raise HTTPException(400, f"Image dimensions {w}x{h} are too large: the limit is "
+                                 f"{MAX_IMAGE_PIXELS / 1e6:g} megapixels.")
+
+
+async def read_upload(file: UploadFile) -> bytes:
+    """Validate extension, MIME type and file size. Does not look inside the image."""
     name = file.filename or ""
     ext = Path(name).suffix.lower()
     if ext not in ALLOWED_EXTENSIONS:
@@ -46,14 +65,27 @@ async def read_image(file: UploadFile) -> tuple[np.ndarray, int]:
         raise HTTPException(413, f"File is larger than {MAX_UPLOAD_MB} MB.")
     if not data:
         raise HTTPException(400, "The uploaded file is empty.")
-    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    return data
+
+
+def decode_image(data: bytes) -> np.ndarray:
+    """Check the header, then decode. Runs in a worker thread, never on the event loop."""
+    try:
+        size = image_size(data)
+    except TooComplexError:
+        raise HTTPException(400, "This JPEG has an unusually complex structure. "
+                                 "Please save it again as a normal JPG and retry.")
+    if size is None:
+        raise HTTPException(400, "The file could not be decoded as an image.")
+    check_dimensions(*size)
+    try:
+        img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    except cv2.error:
+        img = None
     if img is None:
         raise HTTPException(400, "The file could not be decoded as an image.")
-    h, w = img.shape[:2]
-    if max(h, w) > MAX_IMAGE_SIDE or min(h, w) < MIN_IMAGE_SIDE:
-        raise HTTPException(400, f"Image dimensions {w}x{h} are outside the supported "
-                                 f"range ({MIN_IMAGE_SIDE}-{MAX_IMAGE_SIDE} px).")
-    return img, len(data)
+    check_dimensions(img.shape[1], img.shape[0])
+    return img
 
 
 def to_data_url(img: np.ndarray, max_side: int = 1280) -> str:
@@ -102,6 +134,15 @@ def validate_conf(confidence: float) -> float:
     return confidence
 
 
+def inference_error(exc: Exception, model_id: str) -> HTTPException:
+    """A failed prediction never disables the model: the next request tries again."""
+    logger.error("Inference failed for %s", model_id, exc_info=exc)
+    if detector.is_resource_error(exc):
+        return HTTPException(503, "The server is short of memory at the moment. "
+                                  "Please try again shortly.", {"Retry-After": "30"})
+    return HTTPException(500, f"Inference failed for {model_id}. See the server log for details.")
+
+
 # --------------------------------------------------------------------------- meta
 @app.get("/api/health")
 def health():
@@ -133,8 +174,9 @@ def get_dataset(name: str):
         raise HTTPException(404, f"Unknown dataset '{name}'.")
     except FileNotFoundError:
         raise HTTPException(404, f"No data available for '{name}'.")
-    except ValueError as exc:  # malformed JSON
-        raise HTTPException(500, f"Dataset '{name}' is not valid JSON: {exc}")
+    except ValueError:  # malformed JSON or unexpected structure
+        logger.exception("Dataset %s could not be read", name)
+        raise HTTPException(500, f"Dataset '{name}' is not valid JSON.")
 
 
 # --------------------------------------------------------------------------- inference
@@ -151,11 +193,19 @@ async def detect(
         raise HTTPException(422, f"Unknown model '{model_id}'.")
     validate_conf(confidence)
     steps = parse_steps(preprocessing)
+    data = await read_upload(file)
+    return await jobs.run(_detect, data, file.filename, model_id, confidence, steps, sliced,
+                          sample_id)
+
+
+def _detect(data: bytes, filename: str, model_id: str, confidence: float,
+            steps: list[str] | None, sliced: bool | None, sample_id: str | None) -> dict:
+    """Blocking part of /api/detect; runs in a worker thread."""
     t0 = time.perf_counter()
-    img, nbytes = await read_image(file)
+    img = decode_image(data)
     h, w = img.shape[:2]
     base = {
-        "image": {"filename": file.filename, "width": w, "height": h, "bytes": nbytes},
+        "image": {"filename": filename, "width": w, "height": h, "bytes": len(data)},
         "image_analysis": image_quality(img),
         "model": next(m for m in detector.model_status() if m["id"] == model_id),
         "confidence_threshold": confidence,
@@ -165,7 +215,7 @@ async def detect(
         try:
             r = detector.run_inference(model_id, img, confidence, steps, sliced)
         except Exception as exc:  # noqa: BLE001
-            raise HTTPException(500, f"Inference failed: {str(exc)[:300]}")
+            raise inference_error(exc, model_id)
         return {**base, "mode": "model", "illustrative": False,
                 "preprocessing": {"steps": r["steps"], "preview": to_data_url(r["processed"]),
                                   "sliced": r["sliced"], "tiles": r["tiles"]},
@@ -179,7 +229,7 @@ async def detect(
     t1 = time.perf_counter()
     processed, log = apply_pipeline(img, eff_steps)
     t_pre = round((time.perf_counter() - t1) * 1000, 1)
-    sample = store.find_sample(sample_id) if sample_id else None
+    sample = store.matching_sample(sample_id, data)
     if sample:
         dets = [d for d in demo_annotations(sample, f"pred_{model_id}")
                 if d["confidence"] >= confidence]
@@ -208,10 +258,16 @@ async def compare(
 ):
     """Run baseline and improved models on the same image."""
     validate_conf(confidence)
-    img, nbytes = await read_image(file)
+    data = await read_upload(file)
+    return await jobs.run(_compare, data, file.filename, confidence, sample_id)
+
+
+def _compare(data: bytes, filename: str, confidence: float, sample_id: str | None) -> dict:
+    """Blocking part of /api/compare; runs in a worker thread."""
+    img = decode_image(data)
     h, w = img.shape[:2]
-    sample = store.find_sample(sample_id) if sample_id else None
-    base = {"image": {"filename": file.filename, "width": w, "height": h, "bytes": nbytes},
+    sample = store.matching_sample(sample_id, data)
+    base = {"image": {"filename": filename, "width": w, "height": h, "bytes": len(data)},
             "confidence_threshold": confidence}
 
     if detector.is_ready("baseline") and detector.is_ready("improved"):
@@ -220,7 +276,7 @@ async def compare(
             try:
                 r = detector.run_inference(mid, img, confidence)
             except Exception as exc:  # noqa: BLE001
-                raise HTTPException(500, f"Inference failed for {mid}: {str(exc)[:300]}")
+                raise inference_error(exc, mid)
             runs[mid] = {"detections": r["detections"], "timing": r["timing"],
                          "summary": summarise(r["detections"]), "sliced": r["sliced"],
                          "preprocessing": [s["name"] for s in r["steps"]]}

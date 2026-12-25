@@ -4,27 +4,66 @@ Real inference requires:
   1. `pip install -r requirements-ml.txt` (ultralytics + torch), and
   2. trained weights at the paths in config.MODEL_REGISTRY.
 
-If either is missing the API reports `mode: "demo"` and NEVER invents
+A model counts as ready only after its weights have loaded, its classes match the four
+RDD2022 classes, and it has passed a test run.
+If anything is missing or broken the API reports `mode: "demo"` and NEVER invents
 predictions for user-uploaded images.
 """
 from __future__ import annotations
 
 import importlib.util
+import logging
+import pickle
 import threading
 import time
+import zipfile
 
 import numpy as np
 
-from cv.classes import CODE_TO_LABEL, code_for_model_name
+from cv.classes import CLASSES, CODE_TO_LABEL, code_for_model_name
 from cv.preprocess import apply_pipeline
 from cv.sizes import size_bucket
 from cv.slicing import clip_box, nms, offset_box, tile_grid
 
 from .config import MODEL_REGISTRY, SLICE_OVERLAP, SLICE_TILE
 
-_lock = threading.Lock()
-_loaded: dict[str, object] = {}
-_load_errors: dict[str, str] = {}
+log = logging.getLogger(__name__)
+_lock = threading.Lock()          # one load at a time
+_predict_lock = threading.Lock()  # a YOLO model must not be used by two threads at once
+# Keyed by weights file version, so replacing the file triggers a new load.
+_loaded: dict[tuple, object] = {}
+# version -> (time of the next attempt, reason shown to visitors)
+_failed: dict[tuple, tuple[float, str]] = {}
+RETRY_RESOURCE_S = 30    # out of memory, file busy: likely to pass
+RETRY_UNKNOWN_S = 300    # unclear cause: try again, but not on every request
+
+
+class WrongClassesError(ValueError):
+    """The model was not trained on the four RDD2022 classes in the expected order."""
+
+
+# These cannot succeed until the weights file is replaced.
+_PERMANENT = (WrongClassesError, pickle.UnpicklingError, EOFError, zipfile.BadZipFile)
+
+
+def is_resource_error(exc: BaseException) -> bool:
+    """True for temporary shortages (memory, busy files) rather than a faulty model."""
+    text = str(exc).lower()
+    return isinstance(exc, (MemoryError, OSError)) or any(
+        s in text for s in ("out of memory", "not enough memory", "insufficient memory"))
+
+
+def _check_classes(names) -> None:
+    """The model's class IDs and names must be exactly those in cv/classes.py."""
+    def clean(text):
+        return str(text).strip().lower().replace("_", " ").replace("-", " ")
+    try:
+        found = {int(k): clean(v) for k, v in names.items()}
+    except (AttributeError, TypeError, ValueError):
+        found = {}
+    if set(found) != {c["id"] for c in CLASSES} or any(
+            found[c["id"]] not in (clean(c["code"]), clean(c["label"])) for c in CLASSES):
+        raise WrongClassesError(f"unexpected model classes: {str(names)[:200]}")
 
 
 def ultralytics_installed() -> bool:
@@ -41,24 +80,68 @@ def _weights_for(model_id: str):
     return None, False
 
 
+def _file_version(weights) -> tuple:
+    st = weights.stat()
+    return str(weights), st.st_mtime_ns, st.st_size
+
+
+def _load(weights, imgsz: int) -> tuple[object | None, str | None]:
+    """Return (model, None), or (None, reason) if this weights file cannot be used now."""
+    try:
+        version = _file_version(weights)
+    except OSError:
+        return None, f"The weights file {weights.name} cannot be read."
+    with _lock:
+        if version in _loaded:
+            return _loaded[version], None
+        retry_at, reason = _failed.get(version, (0.0, ""))
+        if time.monotonic() < retry_at:
+            return None, reason
+        try:
+            from ultralytics import YOLO  # imported lazily: heavy dependency
+            model = YOLO(str(weights))
+            _check_classes(model.names)
+            # A file can load and still not run, so try one blank image.
+            _predict_once(model, np.zeros((64, 64, 3), np.uint8), 0.25, imgsz)
+        except Exception as exc:  # noqa: BLE001 - any failure means "not usable now"
+            log.exception("Could not load model weights %s", weights)
+            _forget(version[0])
+            if isinstance(exc, WrongClassesError):
+                reason = (f"The model in {weights.name} does not have the four RDD2022 damage "
+                          "classes in the expected order.")
+            else:
+                reason = f"The weights file {weights.name} could not be loaded. See the server log."
+            wait = float("inf") if isinstance(exc, _PERMANENT) else (
+                RETRY_RESOURCE_S if is_resource_error(exc) else RETRY_UNKNOWN_S)
+            _failed[version] = (time.monotonic() + wait, reason)
+            return None, reason
+        _forget(version[0])
+        _loaded[version] = model
+        return model, None
+
+
+def _forget(path: str) -> None:
+    """Drop what is remembered about earlier versions of this file."""
+    for known in (_loaded, _failed):
+        for old in [v for v in known if v[0] == path]:
+            del known[old]
+
+
 def model_status() -> list[dict]:
     installed = ultralytics_installed()
     out = []
     for mid, cfg in MODEL_REGISTRY.items():
         weights, is_fallback = _weights_for(mid)
-        ready = installed and weights is not None and mid not in _load_errors
-        reason = None
+        model, reason = _load(weights, cfg["imgsz"]) if installed and weights else (None, None)
         if not installed:
             reason = "ultralytics is not installed (pip install -r requirements-ml.txt)."
         elif weights is None:
             reason = f"Weights not found: backend/weights/{cfg['weights'].name}"
-        elif mid in _load_errors:
-            reason = f"Failed to load weights: {_load_errors[mid]}"
         out.append({
             "id": mid,
             "name": cfg["name"],
             "description": cfg["description"],
-            "ready": ready,
+            "ready": model is not None,
             "weights_file": weights.name if weights else cfg["weights"].name,
             "uses_fallback_weights": is_fallback,
             "default_preprocessing": cfg["default_preprocessing"],
@@ -74,24 +157,16 @@ def is_ready(model_id: str) -> bool:
 
 
 def _get_model(model_id: str):
-    with _lock:
-        if model_id in _loaded:
-            return _loaded[model_id]
-        weights, _ = _weights_for(model_id)
-        if weights is None:
-            raise RuntimeError("weights missing")
-        try:
-            from ultralytics import YOLO  # imported lazily: heavy dependency
-            model = YOLO(str(weights))
-        except Exception as exc:  # noqa: BLE001 - surface load failure to the UI
-            _load_errors[model_id] = str(exc)[:300]
-            raise
-        _loaded[model_id] = model
-        return model
+    weights, _ = _weights_for(model_id)
+    model = _load(weights, MODEL_REGISTRY[model_id]["imgsz"])[0] if weights is not None else None
+    if model is None:
+        raise RuntimeError(f"model '{model_id}' is not available")
+    return model
 
 
 def _predict_once(model, img: np.ndarray, conf: float, imgsz: int) -> list[dict]:
-    res = model.predict(img, conf=conf, imgsz=imgsz, verbose=False)[0]
+    with _predict_lock:
+        res = model.predict(img, conf=conf, imgsz=imgsz, verbose=False)[0]
     names = res.names if hasattr(res, "names") else model.names
     dets = []
     if res.boxes is None:

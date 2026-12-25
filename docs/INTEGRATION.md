@@ -56,7 +56,7 @@ Optionally train a second model (e.g. with CLAHE-preprocessed images or a higher
 
 Model settings (file names, default preprocessing, tiling, input size) live in `backend/app/config.py` → `MODEL_REGISTRY`.
 
-**Class order matters.** The model must use the class order `0:D00 1:D10 2:D20 3:D40` (`backend/cv/classes.py`). `prepare_rdd2022.py` already writes this order.
+**Class order matters.** The model must use the class order `0:D00 1:D10 2:D20 3:D40` (`backend/cv/classes.py`). `prepare_rdd2022.py` already writes this order. A model with any other classes or order is reported as not ready.
 
 ## 5. Restart the API
 
@@ -84,6 +84,8 @@ Then:
 2. **Annotate experiments.** Add a plain-language `summary`, plus `epochs` and `batch`, to each entry in `data/results/experiments.json`. Re-running `evaluate.py` with a different `--experiment-id` adds entries instead of overwriting them.
 
 The dashboard reloads files on change; no restart is needed.
+
+Only the fields named above (plus `name`, `title` and `notes`) may be edited by hand. If a measurement is changed, or an entry is typed in, the website goes back to the labelled demonstration data and the API log says why. Re-run the script instead.
 
 ## Reverting to demonstration mode
 

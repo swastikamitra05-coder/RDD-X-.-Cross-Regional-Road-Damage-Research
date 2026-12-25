@@ -19,6 +19,7 @@ Usage (from backend/, weights in backend/weights/):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -30,14 +31,43 @@ import cv2
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from app import detector  # noqa: E402
-from app.config import MODEL_REGISTRY, RESULTS_DIR, SAMPLES_DIR  # noqa: E402
+from app import detector, provenance  # noqa: E402
+from app.config import DEMO_DIR, MODEL_REGISTRY, RESULTS_DIR, SAMPLES_DIR  # noqa: E402
 from cv.classes import CLASSES, COUNTRIES, ID_TO_CODE  # noqa: E402
 from cv.metrics import Evaluator  # noqa: E402
 from cv.rdd import read_yolo_labels  # noqa: E402
 from cv.sizes import BUCKETS, describe_thresholds, size_bucket  # noqa: E402
 
 IMG_EXT = {".jpg", ".jpeg", ".png"}
+
+
+RUN: dict = {}  # settings of this evaluation, recorded in every file it writes
+
+
+def describe_run(args) -> dict:
+    """What produced the numbers: settings and the exact weights files."""
+    models = {}
+    for mid in args.models:
+        path, fallback = detector._weights_for(mid)
+        with open(path, "rb") as f:
+            models[mid] = {"weights_file": path.name, "uses_fallback_weights": fallback,
+                           "sha256": hashlib.file_digest(f, "sha256").hexdigest()}
+    return {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "split": args.split, "confidence": args.conf, "limit_per_country": args.limit,
+            "train_countries": args.train_countries, "models": models}
+
+
+def read_experiments() -> dict:
+    """The existing experiments file, which must itself be a genuine results file."""
+    path = RESULTS_DIR / "experiments.json"
+    if not path.exists():
+        return {"meta": {}, "data": []}
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    demo = json.loads((DEMO_DIR / "experiments.json").read_text(encoding="utf-8"))["data"]
+    reason = provenance.problem("experiments", payload, demo) if isinstance(payload, dict) else "not an object"
+    if reason:
+        raise SystemExit(f"{path} cannot be extended: {reason}. Move it elsewhere and run again.")
+    return payload
 
 
 def meta(desc: str) -> dict:
@@ -62,6 +92,9 @@ def main():
         if not detector.is_ready(mid):
             st = next(m for m in detector.model_status() if m["id"] == mid)
             raise SystemExit(f"Model '{mid}' is not ready: {st['reason']}")
+
+    read_experiments()  # stop now rather than after a long evaluation
+    RUN.update(describe_run(args))
 
     countries_out, failures = [], []
     overall = {m: Evaluator(len(CLASSES)) for m in args.models}
@@ -154,8 +187,8 @@ def export_failure(ip, w, h, gts, preds, m, mid, country):
 
 
 def upsert_experiments(args, summaries, timing, train_names):
-    path = RESULTS_DIR / "experiments.json"
-    existing = json.loads(path.read_text())["data"] if path.exists() else []
+    before = read_experiments()
+    existing = before["data"]
     for mid, s in summaries.items():
         cfg = MODEL_REGISTRY[mid]
         eid = f"{args.experiment_id}-{mid}"
@@ -172,10 +205,16 @@ def upsert_experiments(args, summaries, timing, train_names):
             "summary": "", "notes": "Written by scripts/evaluate.py - add a plain-language summary.",
         }
         existing = [e for e in existing if e["id"] != eid] + [entry]
-    write("experiments", meta("Experiment registry (evaluation outputs)."), existing)
+    write("experiments", meta("Experiment registry (evaluation outputs)."), existing,
+          before["meta"].get("provenance"))
 
 
-def write(name, meta_, data):
+def write(name, meta_, data, previous=None):
+    data = json.loads(json.dumps(data))  # fingerprint exactly what is stored
+    meta_ = {**meta_, "provenance": provenance.record(name, data, RUN, previous)}
+    reason = provenance.problem(name, {"meta": meta_, "data": data}, None)
+    if reason:
+        print(f"  ! The website will not show {name}.json: {reason}.")
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     (RESULTS_DIR / f"{name}.json").write_text(json.dumps({"meta": meta_, "data": data}, indent=2))
 
