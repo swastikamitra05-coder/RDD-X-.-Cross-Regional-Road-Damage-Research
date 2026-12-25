@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, sampleToFile, useDataset } from '../api/client'
+import { DEMO_ONLY } from '../api/demo'
 import AnnotatedImage, { BoxLegend } from '../components/AnnotatedImage'
 import { useStatus } from '../components/StatusContext'
 import { Card, ChartCard, ChartTooltip, EmptyState, ErrorState, Icon, LegendItem, Loading, PageHeader, SimpleTable, SourceBadge } from '../components/ui'
@@ -52,7 +53,7 @@ export default function BattleArena() {
   }
 
   const chooseFile = (file) => {
-    if (!file) return
+    if (!file || DEMO_ONLY) return
     const ext = file.name.split('.').pop().toLowerCase()
     if (!['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return setError(new Error('Unsupported file type. Please choose a JPG, PNG or WebP image.'))
     if (file.size > maxMb * 1048576) return setError(new Error(`File exceeds the ${maxMb} MB limit.`))
@@ -82,7 +83,7 @@ export default function BattleArena() {
               {samples.data?.data?.map((s) => (
                 <button key={s.id} type="button" className={`btn btn-sm ${input?.sampleId === s.id ? 'btn-dark' : 'btn-ghost'}`} onClick={() => chooseSample(s)}>{s.title}</button>
               ))}
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => fileRef.current?.click()}><Icon name="upload" size={14} /> Upload</button>
+              <button type="button" className="btn btn-sm btn-ghost" disabled={DEMO_ONLY} onClick={() => fileRef.current?.click()}><Icon name="upload" size={14} /> Upload</button>
               <input ref={fileRef} type="file" accept=".jpg,.jpeg,.png,.webp" hidden onChange={(e) => { chooseFile(e.target.files?.[0]); e.target.value = '' }} />
             </div>
             <div className="row" style={{ minWidth: 260 }}>
@@ -92,11 +93,12 @@ export default function BattleArena() {
             </div>
           </div>
           {samples.data?.source === 'demo' && <p className="small muted" style={{ margin: '12px 0 0' }}>Samples are synthetic images with exact ground truth, generated for demonstration.</p>}
+          {DEMO_ONLY && <p className="small muted" style={{ margin: '6px 0 0' }}>Uploads are off in this online demo: comparing models on your own photo needs the project's Python server and trained models.</p>}
         </Card>
 
         {error && <ErrorState error={error} onRetry={input ? () => run() : undefined} />}
-        {running && <Card><Loading label="Running both models…" height={300} /></Card>}
-        {!running && !result && !error && <Card><EmptyState title="Choose an image" icon="swords">Select a sample or upload an image to compare models.</EmptyState></Card>}
+        {running && <Card><Loading label={DEMO_ONLY ? 'Loading example boxes…' : 'Running both models…'} height={300} /></Card>}
+        {!running && !result && !error && <Card><EmptyState title="Choose an image" icon="swords">{DEMO_ONLY ? 'Select a sample to see an illustrative comparison.' : 'Select a sample or upload an image to compare models.'}</EmptyState></Card>}
         {!running && result && <ArenaResult result={result} input={input} />}
 
         <AggregateComparison state={experiments} />

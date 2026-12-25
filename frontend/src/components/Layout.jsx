@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useOutlet } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { NAV } from '../utils/constants'
+import ErrorBoundary from './ErrorBoundary'
 import { useStatus } from './StatusContext'
 import { EASE, Icon, Loading } from './ui'
 
@@ -11,7 +12,7 @@ function StatusPill() {
   if (error) return <span className="status offline" title={error.message}><b aria-hidden="true" />API offline</span>
   const model = data.mode === 'model'
   return (
-    <Link to="/lab" className={`status ${model ? 'model' : ''}`} title={model ? 'A trained model is connected' : 'No trained model is connected yet; outputs are illustrative.'}>
+    <Link to="/lab" className={`status ${model ? 'model' : ''}`} title={model ? 'A trained model is connected' : data.frontend_only ? 'Online demo: example data only, with no live analysis.' : 'No trained model is connected yet; outputs are illustrative.'}>
       <b aria-hidden="true" />{model ? 'Model connected' : 'Demo mode'}
     </Link>
   )
@@ -101,7 +102,7 @@ export default function Layout() {
             exit={reduce ? { opacity: 1 } : { opacity: 0, y: -6 }}
             transition={{ duration: 0.35, ease: EASE }}
           >
-            <Suspense fallback={<Loading height="60vh" />}>{outlet}</Suspense>
+            <ErrorBoundary><Suspense fallback={<Loading height="60vh" />}>{outlet}</Suspense></ErrorBoundary>
           </motion.div>
         </AnimatePresence>
       </main>

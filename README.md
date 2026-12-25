@@ -28,6 +28,7 @@ It combines a research dashboard (React), a computer-vision API (FastAPI + OpenC
 | Component | Status |
 |---|---|
 | Dashboard (8 pages, "Variant D" design) | Implemented |
+| Frontend-only demo mode | Implemented |
 | API: upload validation, OpenCV preprocessing, image-quality analysis | Implemented, with automated tests |
 | Metrics: IoU matching, AP, size-stratified recall | Implemented, with automated tests |
 | YOLO inference service, including tiled inference | Code written; not yet run with trained weights |
@@ -87,7 +88,10 @@ RoadDamageResearch/
 │   ├── samples/         Synthetic sample images
 │   ├── weights/         Trained weights go here (git-ignored)
 │   └── tests/
-├── frontend/src/        api, components, pages, styles, utils
+├── frontend/
+│   ├── src/             api, components, pages, styles, utils
+│   ├── public/demo/     Copies of the demo data for the frontend-only site
+│   └── vercel.json      Page routing for Vercel
 ├── design-variants/     variant-d.html, the design reference for the dashboard
 └── docs/                ARCHITECTURE.md, INTEGRATION.md
 ```
@@ -96,7 +100,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for API endpoints, result schem
 
 ## Installation and setup
 
-Requirements: **Python 3.10+** and **Node.js 20.19+ (20.x) or 22.12+**.
+Requirements: **Python 3.10+** and **Node.js 22.12+ (22.x)**.
 
 ### 1. Backend
 
@@ -135,7 +139,19 @@ Open http://localhost:5173. Vite forwards `/api` and `/static` to the backend. I
 
 ### Configuration (optional)
 
-No secrets or API keys are needed. The optional settings are listed in [backend/.env.example](backend/.env.example) and [frontend/.env.example](frontend/.env.example). Set them as environment variables in the terminal; `.env` files are not loaded automatically.
+No secrets or API keys are needed. The optional settings are listed in [backend/.env.example](backend/.env.example) and [frontend/.env.example](frontend/.env.example). Set them as environment variables in the terminal; `.env` files are not loaded automatically, except that Vite also reads `VITE_DEMO_ONLY` from `frontend/.env.local`.
+
+### Frontend-only demo (for example, on Vercel)
+
+With `VITE_DEMO_ONLY=true`, the site runs without FastAPI. It shows the bundled demonstration data and synthetic images. Uploads, image processing and inference are turned off, and no API requests are made.
+
+| Vercel setting | Value |
+|---|---|
+| Root Directory | `frontend` |
+| Framework Preset | Vite (build `npm run build`, output `dist`) |
+| Environment variable | `VITE_DEMO_ONLY` = `true` |
+
+The variable is read at build time, so redeploy after changing it. If the backend demo files change, run `npm run demo:sync` in `frontend/` to update the copies.
 
 ### Tests
 

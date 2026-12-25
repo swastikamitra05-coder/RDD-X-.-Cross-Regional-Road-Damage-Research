@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, sampleToFile, useDataset } from '../api/client'
+import { DEMO_ONLY } from '../api/demo'
 import AnnotatedImage, { BoxLegend } from '../components/AnnotatedImage'
 import { useStatus } from '../components/StatusContext'
 import { Card, EmptyState, ErrorState, Icon, Loading, PageHeader, SourceBadge } from '../components/ui'
@@ -39,6 +40,7 @@ export default function DetectionLab() {
   const exts = st?.upload?.extensions ?? ['.jpg', '.jpeg', '.png', '.webp']
   const model = st?.models?.find((m) => m.id === modelId)
   const modelMode = !!model?.ready
+  const runLabel = modelMode ? 'Run detection' : DEMO_ONLY ? 'Show example boxes' : 'Run analysis'
 
   // Reset processing options to the chosen model's defaults.
   useEffect(() => {
@@ -51,7 +53,7 @@ export default function DetectionLab() {
   useEffect(() => () => abortRef.current?.abort(), [])
 
   const pickFile = (file) => {
-    if (!file) return
+    if (!file || DEMO_ONLY) return
     const err = validateFile(file, maxMb, exts)
     if (err) {
       setInputError(err)
@@ -111,11 +113,11 @@ export default function DetectionLab() {
           <div className="notice demo" role="note" style={{ marginBottom: 20 }}>
             <Icon name="flask" />
             <div>
-              <strong>Demonstration mode: no trained model connected</strong>
-              <p>
+              <strong>{DEMO_ONLY ? 'Online demo: example boxes only' : 'Demonstration mode: no trained model connected'}</strong>
+              {DEMO_ONLY ? <p>Pick a synthetic sample to see hand-written example boxes. No image processing or model runs here, so nothing on this page is a real detection.</p> : <p>
                 {model?.reason} Uploaded images still go through <em>real</em> OpenCV preprocessing and quality analysis, but no damage
                 predictions are produced. Sample images show pre-authored, clearly labelled illustrative boxes.
-              </p>
+              </p>}
             </div>
           </div>
         )}
@@ -124,7 +126,12 @@ export default function DetectionLab() {
           {/* -------- controls -------- */}
           <div className="stack">
             <Card title="1 · Choose an image">
-              <div
+              {DEMO_ONLY ? (
+                <div className="notice info" role="note">
+                  <Icon name="upload" />
+                  <div><strong>Uploads are off in this online demo</strong><p>Analysing your own photo needs the project's Python server, which is not part of this site.</p></div>
+                </div>
+              ) : <div
                 className={`dropzone ${drag ? 'drag' : ''}`}
                 role="button"
                 tabIndex={0}
@@ -138,11 +145,11 @@ export default function DetectionLab() {
                 <strong>Drop a road image or click to browse</strong>
                 <span className="small muted">JPG, PNG or WebP · up to {maxMb} MB</span>
                 <input ref={fileRef} type="file" accept={exts.join(',')} hidden onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = '' }} />
-              </div>
+              </div>}
               {inputError && <p className="small" role="alert" style={{ color: 'var(--danger)', marginTop: 10, marginBottom: 0 }}>{inputError}</p>}
 
               <div className="row-between" style={{ marginTop: 18, marginBottom: 8 }}>
-                <span className="small" style={{ fontWeight: 600 }}>Or try a sample</span>
+                <span className="small" style={{ fontWeight: 600 }}>{DEMO_ONLY ? 'Choose a sample' : 'Or try a sample'}</span>
                 {samples.data && <SourceBadge source={samples.data.source} label={samples.data.source === 'demo' ? 'Synthetic samples' : undefined} />}
               </div>
               {samples.loading && <div className="skeleton" style={{ height: 52 }} />}
@@ -173,6 +180,7 @@ export default function DetectionLab() {
               </label>
               <div className="field">
                 <span className="field-label">Image processing (OpenCV)</span>
+                {DEMO_ONLY && <p className="small muted" style={{ margin: 0 }}>Runs on the Python server, so it is not available in this online demo.</p>}
                 {(st?.preprocessing_steps ?? []).map((p) => (
                   <label key={p.id} className="check">
                     <input type="checkbox" checked={steps.includes(p.id)} onChange={() => toggleStep(p.id)} />
@@ -189,7 +197,7 @@ export default function DetectionLab() {
               </label>
               <hr className="divider" />
               <button type="button" className="btn btn-primary btn-block" onClick={run} disabled={!input || running || !st}>
-                {running ? 'Analysing…' : modelMode ? 'Run detection' : 'Run analysis'}
+                {running ? (DEMO_ONLY ? 'Loading…' : 'Analysing…') : runLabel}
               </button>
               {!input && <p className="small muted" style={{ textAlign: 'center', marginTop: 8, marginBottom: 0 }}>Choose an image first.</p>}
             </Card>
@@ -198,15 +206,15 @@ export default function DetectionLab() {
           {/* -------- results -------- */}
           <div className="stack">
             {!input && !running && (
-              <Card><EmptyState title="No image selected" icon="scan">Upload a road photo or pick a sample to begin. Results, image analysis and model details will appear here.</EmptyState></Card>
+              <Card><EmptyState title="No image selected" icon="scan">{DEMO_ONLY ? 'Pick a sample to begin. Its example boxes will appear here.' : 'Upload a road photo or pick a sample to begin. Results, image analysis and model details will appear here.'}</EmptyState></Card>
             )}
             {input && !result && !running && !runError && (
               <Card title="Selected image" subtitle={input.name}>
                 <AnnotatedImage src={input.url} alt="Selected road image" />
-                <p className="small muted" style={{ marginTop: 12, marginBottom: 0 }}>Configure the options and press <b>{modelMode ? 'Run detection' : 'Run analysis'}</b>.</p>
+                <p className="small muted" style={{ marginTop: 12, marginBottom: 0 }}>Configure the options and press <b>{runLabel}</b>.</p>
               </Card>
             )}
-            {running && <Card><Loading label={modelMode ? 'Running preprocessing and detection…' : 'Running preprocessing and image analysis…'} height={320} /></Card>}
+            {running && <Card><Loading label={DEMO_ONLY ? 'Loading example boxes…' : modelMode ? 'Running preprocessing and detection…' : 'Running preprocessing and image analysis…'} height={320} /></Card>}
             {runError && !running && <ErrorState error={runError} onRetry={run} title="Analysis failed" />}
             {result && !running && <Results result={result} input={input} showGt={showGt} setShowGt={setShowGt} />}
           </div>
@@ -219,6 +227,7 @@ export default function DetectionLab() {
 function Results({ result, input, showGt, setShowGt }) {
   const { image, detections, summary } = result
   const gt = result.ground_truth
+  const live = !result.frontend_only // false: no processing, timing or measurements exist to show
   const layers = useMemo(() => {
     const l = []
     if (gt && showGt) l.push({ kind: 'gt', boxes: gt })
@@ -235,8 +244,8 @@ function Results({ result, input, showGt, setShowGt }) {
       )}
 
       <Card
-        title="Original vs. processed"
-        subtitle={`${image.width}×${image.height}px · ${(image.bytes / 1024).toFixed(0)} KB`}
+        title={live ? 'Original vs. processed' : 'Original vs. annotated'}
+        subtitle={`${image.width}×${image.height}px${live ? ` · ${(image.bytes / 1024).toFixed(0)} KB` : ' · synthetic image'}`}
         actions={gt && (
           <label className="row small" style={{ gap: 6, cursor: 'pointer' }}>
             <input type="checkbox" checked={showGt} onChange={(e) => setShowGt(e.target.checked)} /> Show ground truth
@@ -249,9 +258,9 @@ function Results({ result, input, showGt, setShowGt }) {
             <div className="annot-caption"><span>Original</span></div>
           </div>
           <div>
-            <AnnotatedImage src={result.preprocessing.preview} width={image.width} height={image.height} layers={layers} alt="Processed image with detections" />
+            <AnnotatedImage src={live ? result.preprocessing.preview : input.url} width={image.width} height={image.height} layers={layers} alt={live ? 'Processed image with detections' : 'Synthetic image with hand-written example boxes'} />
             <div className="annot-caption">
-              <span>Processed{result.preprocessing.steps.length ? `: ${result.preprocessing.steps.map((s) => s.label).join(' → ')}` : ' (no preprocessing)'}</span>
+              <span>{!live ? 'Annotated (no processing applied)' : `Processed${result.preprocessing.steps.length ? `: ${result.preprocessing.steps.map((s) => s.label).join(' → ')}` : ' (no preprocessing)'}`}</span>
               {result.illustrative && <SourceBadge source="demo" label="Illustrative" />}
             </div>
           </div>
@@ -260,16 +269,16 @@ function Results({ result, input, showGt, setShowGt }) {
       </Card>
 
       <div className="grid grid-4">
-        <div className="card stat"><div className="label">Detections</div><div className="value">{summary.total}</div><div className="sub">at confidence ≥ {result.confidence_threshold}</div></div>
-        <div className="card stat"><div className="label">Mean confidence</div><div className="value">{summary.mean_confidence !== null ? pct(summary.mean_confidence) : '—'}</div><div className="sub">across detections</div></div>
-        <div className="card stat"><div className="label">Small defects found</div><div className="value">{summary.by_size.small}</div><div className="sub">area &lt; 32² px</div></div>
-        <div className="card stat"><div className="label">Inference time</div><div className="value" style={{ fontSize: '1.5rem' }}>{ms(result.timing.inference_ms)}</div><div className="sub">total {ms(result.timing.total_ms)}</div></div>
+        <div className="card stat"><div className="label">{live ? 'Detections' : 'Example boxes'}</div><div className="value">{summary.total}</div><div className="sub">at confidence ≥ {result.confidence_threshold}</div></div>
+        <div className="card stat"><div className="label">Mean confidence</div><div className="value">{summary.mean_confidence !== null ? pct(summary.mean_confidence) : '—'}</div><div className="sub">{live ? 'across detections' : 'hand-written values'}</div></div>
+        <div className="card stat"><div className="label">{live ? 'Small defects found' : 'Small example boxes'}</div><div className="value">{summary.by_size.small}</div><div className="sub">area &lt; 32² px</div></div>
+        <div className="card stat"><div className="label">Inference time</div><div className="value" style={{ fontSize: '1.5rem' }}>{live ? ms(result.timing.inference_ms) : 'Not measured'}</div><div className="sub">{live ? `total ${ms(result.timing.total_ms)}` : 'no model was run'}</div></div>
       </div>
 
-      <Card title="Detections" subtitle="Every predicted box with its category, confidence and size bucket.">
+      <Card title={live ? 'Detections' : 'Example boxes'} subtitle={live ? 'Every predicted box with its category, confidence and size bucket.' : 'Hand-written for this synthetic image; not model output.'}>
         {detections.length === 0 ? (
-          <EmptyState title={result.mode === 'model' ? 'No damage detected' : 'No predictions available'}>
-            {result.mode === 'model' ? 'Try lowering the confidence threshold or enabling tiled inference.' : 'Connect trained weights to produce predictions (see docs/INTEGRATION.md).'}
+          <EmptyState title={result.mode === 'model' ? 'No damage detected' : live ? 'No predictions available' : 'No example boxes at this threshold'}>
+            {result.mode === 'model' ? 'Try lowering the confidence threshold or enabling tiled inference.' : live ? 'Connect trained weights to produce predictions (see docs/INTEGRATION.md).' : 'Try lowering the confidence threshold.'}
           </EmptyState>
         ) : (
           <div className="table-wrap">
@@ -302,7 +311,10 @@ function Results({ result, input, showGt, setShowGt }) {
         )}
       </Card>
 
-      <div className="grid grid-2">
+      {!live && (
+        <Card title="Image analysis"><EmptyState title="Not available in the online demo" icon="scan">Image quality, processing and timing are measured by the Python server, so no values are shown here.</EmptyState></Card>
+      )}
+      {live && <div className="grid grid-2">
         <Card title="Image quality analysis" subtitle="Computed with OpenCV on the original image (real values).">
           <dl className="kv">
             <dt>Brightness (mean grey, 0–255)</dt><dd>{result.image_analysis.brightness}</dd>
@@ -331,7 +343,7 @@ function Results({ result, input, showGt, setShowGt }) {
           )}
           {!result.model.ready && <p className="small muted" style={{ margin: '12px 0 0' }}>See <Link to="/methodology#integration">integration notes</Link> to connect weights.</p>}
         </Card>
-      </div>
+      </div>}
     </div>
   )
 }

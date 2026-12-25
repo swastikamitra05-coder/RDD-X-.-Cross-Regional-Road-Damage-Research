@@ -2,6 +2,7 @@ import { Fragment, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { useDataset } from '../api/client'
+import { DEMO_ONLY, sampleUrl } from '../api/demo'
 import AnnotatedImage from '../components/AnnotatedImage'
 import CompareSlider from '../components/CompareSlider'
 import { useStatus } from '../components/StatusContext'
@@ -12,7 +13,7 @@ import { CLASS_META, FAILURE_TYPES, SIZE_META, SIZES } from '../utils/constants'
 // warm highlight with a dashed halo, so RQ2's focus is visible at a glance.
 const HERO_COLORS = { D20: '#F4C56B', D00: '#9CC6FF', D10: '#9CC6FF', D40: '#F4C56B', small: '#FF8F5E' }
 const FALLBACK_HERO = {
-  image: '/static/samples/sample_urban.jpg', width: 960, height: 600,
+  image: sampleUrl('/static/samples/sample_urban.jpg'), width: 960, height: 600,
   ground_truth: [
     { id: 'g0', code: 'D20', box: [250, 470, 470, 580], size_bucket: 'large' },
     { id: 'g1', code: 'D00', box: [556, 326, 613, 434], size_bucket: 'medium' },
@@ -98,7 +99,7 @@ function Tools() {
     <div className="bento">
       <ToolTile to="/lab" className="t-lab">
         <span className="idx">01 · Detection Lab</span>
-        <div><h3>AI Detection Lab</h3><p>Upload a road image, apply scale-aware preprocessing and inspect every box with its confidence and size class.</p></div>
+        <div><h3>AI Detection Lab</h3><p>{DEMO_ONLY ? 'Open a synthetic road scene and inspect its example boxes, each with a confidence and size class.' : 'Upload a road image, apply scale-aware preprocessing and inspect every box with its confidence and size class.'}</p></div>
         <span className="go">Open lab</span>
       </ToolTile>
       <ToolTile to="/failures" className="t-fail" delay={0.06}>
@@ -310,8 +311,10 @@ export default function Home() {
             <Reveal className="notice demo" style={{ marginTop: 24 }} role="note">
               <Icon name="flask" />
               <div>
-                <strong>Running in demonstration mode</strong>
-                <p>No trained model is connected yet. Analytics show clearly labelled demonstration data, and the Detection Lab runs real OpenCV preprocessing but never invents predictions for uploaded images.</p>
+                <strong>{DEMO_ONLY ? 'You are viewing the online demo' : 'Running in demonstration mode'}</strong>
+                <p>{DEMO_ONLY
+                  ? 'It shows clearly labelled demonstration data and synthetic images. No model has been trained yet, and uploads and live analysis are turned off here.'
+                  : 'No trained model is connected yet. Analytics show clearly labelled demonstration data, and the Detection Lab runs real OpenCV preprocessing but never invents predictions for uploaded images.'}</p>
               </div>
             </Reveal>
           )}

@@ -1,22 +1,20 @@
 // Thin API client. All requests go through /api (proxied to FastAPI in dev).
+// With VITE_DEMO_ONLY=true the bundled demo data is used and /api is never called.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { DEMO_ONLY, demoApi } from './demo'
+import { ApiError } from './errors'
 
-export class ApiError extends Error {
-  constructor(message, status) {
-    super(message)
-    this.status = status
-  }
-}
+const UNAVAILABLE = 'The research server is not available right now. Please try again in a moment.'
+  + (import.meta.env.DEV ? ' (Developer: start the backend with "uvicorn app.main:app"; see README.)' : '')
 
 async function request(path, options = {}) {
+  if (DEMO_ONLY) throw new ApiError('Live analysis is turned off in this online demo.', 0)
   let res
   try {
     res = await fetch(path, options)
-  } catch {
-    throw new ApiError(
-      'Cannot reach the research API. Make sure the backend is running (see README: "uvicorn app.main:app").',
-      0,
-    )
+  } catch (e) {
+    if (e.name === 'AbortError') throw e
+    throw new ApiError(UNAVAILABLE, 0)
   }
   let body = null
   const text = await res.text()
@@ -25,21 +23,24 @@ async function request(path, options = {}) {
   } catch {
     body = null
   }
+  // A non-JSON reply means we reached a proxy or web host, not the research API.
+  if (body === null) throw new ApiError(UNAVAILABLE, res.status)
   if (!res.ok) {
     const detail = body?.detail
-    const msg = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail.map((d) => d.msg).join('; ') : `Request failed (${res.status})`
+    const msg = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail.map((d) => d.msg).join('; ') : 'The research server could not complete this request. Please try again.'
     throw new ApiError(msg, res.status)
   }
-  if (body === null) throw new ApiError('The API returned an unexpected response.', res.status)
   return body
 }
 
-export const api = {
+const liveApi = {
   status: () => request('/api/status'),
   dataset: (name) => request(`/api/data/${encodeURIComponent(name)}`),
   detect: (formData, signal) => request('/api/detect', { method: 'POST', body: formData, signal }),
   compare: (formData, signal) => request('/api/compare', { method: 'POST', body: formData, signal }),
 }
+
+export const api = DEMO_ONLY ? demoApi : liveApi
 
 /** Generic data hook with loading / error / reload. */
 export function useApi(fn, deps = []) {
@@ -65,7 +66,7 @@ export const useDataset = (name) => useApi(() => api.dataset(name), [name])
 /** Fetch a bundled sample image as a File so it can be posted like an upload. */
 export async function sampleToFile(sample) {
   const res = await fetch(sample.image)
-  if (!res.ok) throw new ApiError('Could not load the sample image from the API.', res.status)
+  if (!res.ok) throw new ApiError('The sample image could not be loaded. Please try again.', res.status)
   const blob = await res.blob()
   const name = sample.image.split('/').pop()
   return new File([blob], name, { type: blob.type || 'image/jpeg' })
